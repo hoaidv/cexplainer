@@ -2,7 +2,7 @@
 
 Guided tours of code and changes, inside your editor. Your coding agent writes the tour. The plugin plays it: it opens files, arranges panes, highlights code and shows each explanation beside the code it is about, like a colleague walking you through.
 
-This is the first, visual-light version, for VS Code. Tours are recorded files that you play with **Previous**, **Next** and the **Book**, a list of every step where you can pick any of them.
+This version is for VS Code. Tours are recorded files that you play with **Previous**, **Next** and the **Book**, a list of every step where you can pick any of them.
 
 ## Try it
 
@@ -20,7 +20,9 @@ npm run package
 code --install-extension packages/vscode/cexplainer.vsix
 ```
 
-Then open your project and:
+To see one right away, open this repository in VS Code and run **cexplainer: Start Tour…**. It plays a tour of how visuals were added to cexplainer.
+
+For your own project, open it and:
 
 1. Run **cexplainer: Install Agent Instructions in This Project…** from the Command Palette and choose Claude Code, Codex or both.
 2. Ask your agent: *"Explain these changes as a tour."*
@@ -33,11 +35,25 @@ Then open your project and:
 
 The old version of a file opens read-only from Git, with **BEFORE** in its tab name. Ending a tour closes the tabs it opened and leaves yours alone.
 
+## Visuals
+
+Most steps are just code and words. When a change needs more, the agent can add a visual beside the code or on a page of its own:
+
+| Visual | Shows |
+|---|---|
+| Map | Parts of the system and how they connect |
+| Sequence | Who calls whom, in order, with loops and failures |
+| Flow | Steps and decisions |
+| States | A lifecycle |
+| Data | Tables or types and their fields |
+
+One visual can cover both versions of the system. The tour shows it as it was before, then with everything new, removed or changed marked, and parts keep their place. Select a part to open its code. In the before view, that opens the old code.
+
 ## How it works
 
 | Folder | Holds |
 |---|---|
-| `packages/core` | The tour format, the code that finds places in files, Git access and the validator. No editor code |
+| `packages/core` | The tour format, the code that finds places in files, Git access, the validator and the drawing of visuals. No editor code |
 | `packages/vscode` | The VS Code plugin |
 | `skills/explain-changes` | The agent's instructions, including [the format](skills/explain-changes/SKILL.md#format) |
 
@@ -51,7 +67,7 @@ The plugin never sends code anywhere. Only your agent talks to an LLM.
 - Explanations use VS Code's comment feature. To keep the Comments panel from popping up at each step, the plugin changes the default of `comments.openView` to `never`. Set it yourself if another extension needs it.
 - In a diff, explanations of old code appear beside the matching new code, because VS Code hides the old side when space is short.
 - "Go to Definition" does not work in **BEFORE** files.
-- Tours cannot open separate windows, and there are no diagrams yet.
+- Tours cannot open separate windows.
 
 ## Development
 

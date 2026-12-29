@@ -58,8 +58,9 @@ export function carryLine(before: string, after: string, line: number): number {
 }
 
 function describe(text: string): string {
-  const first = text.trim().split(/\r?\n/)[0]!;
-  return `"${first.length > 60 ? first.slice(0, 60) + "…" : first}"`;
+  const [first, ...more] = text.trim().split(/\r?\n/) as [string, ...string[]];
+  const rest = more.length ? ` and the ${more.length === 1 ? "line" : `${more.length} lines`} after it` : "";
+  return `"${first.length > 60 ? first.slice(0, 60) + "…" : first}"${rest}`;
 }
 
 function pick(matches: Range[], what: string, occurrence?: number): Located {
@@ -176,18 +177,32 @@ function hasBody(lines: string[], line: number, char: number): boolean {
 
 /** Last line of the block that starts here, judged by indentation. */
 function blockEnd(lines: string[], start: number): number {
+  // Text inside a multi-line string need not be indented. A stray quote would
+  // swallow the rest of the file, so then strings are not considered.
+  return findBlockEnd(lines, start, true) ?? findBlockEnd(lines, start, false)!;
+}
+
+function findBlockEnd(lines: string[], start: number, strings: boolean): number | undefined {
+  const quotes = ["`", '"""', "'''"].map((mark) => ({ mark, open: false }));
+  const read = (line: string) => {
+    for (const q of quotes) if (line.replaceAll("\\`", "").split(q.mark).length % 2 === 0) q.open = !q.open;
+  };
+  const inString = () => strings && quotes.some((q) => q.open);
+  read(lines[start]!);
   const indent = indentOf(lines[start]!);
   let end = start;
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i]!;
     const text = line.trim();
+    const inside = inString();
+    read(line);
     if (!text) continue;
-    if (indentOf(line) > indent) {
+    if (inside || indentOf(line) > indent) {
       end = i;
       continue;
     }
     if (/^#/.test(text) || /^(public|private|protected)\s*:/.test(text)) continue;
-    if (indentOf(line) < indent) break;
+    if (indentOf(line) < indent) return end;
     if (text === "{" && end === i - 1) {
       end = i;
       continue;
@@ -197,7 +212,7 @@ function blockEnd(lines: string[], start: number): number {
       // "): Promise<void> {" and "} else {" close one part and open the next.
       if (/[{(\[:]$/.test(text)) continue;
     }
-    break;
+    return end;
   }
-  return end;
+  return inString() ? undefined : end;
 }

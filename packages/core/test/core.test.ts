@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { carryLine, changedFiles, locate, parseDiff, parseTour, readAt, validateTour } from "../src/index.js";
+import { carryLine, changedFiles, drawVisual, locate, parseDiff, parseTour, readAt, validateTour } from "../src/index.js";
 
 const lines = (source: string, query: Parameters<typeof locate>[1]) => {
   const found = locate(source, query);
@@ -64,6 +64,14 @@ test("locates symbols in other languages", () => {
   assert.deepEqual(lines(cpp, { symbol: "Q" }), [1, 4]);
 });
 
+test("keeps unindented strings inside their block", () => {
+  const page = "function page() {\n  return `\n<main>\n</main>\n`;\n}\n\nconst x = 1;\n";
+  assert.deepEqual(lines(page, { symbol: "page" }), [1, 6]);
+  const py = 'def usage():\n    print("""\nUsage:\n""")\n    return 1\n\nx = 1\n';
+  assert.deepEqual(lines(py, { symbol: "usage" }), [1, 5]);
+  assert.deepEqual(lines("function f() {\n  // a stray ` mark\n}\n\nconst x = 1;\n", { symbol: "f" }), [1, 3]);
+});
+
 test("locates quoted text, whatever its indentation", () => {
   assert.deepEqual(locate(TS, { text: "post(req)", symbol: "charge" }).range, {
     startLine: 5, startChar: 20, endLine: 5, endChar: 29,
@@ -104,9 +112,9 @@ test("rejects contradictory steps", () => {
 });
 
 test("only authoring is strict about unknown fields", () => {
-  const source = tour([step({ visual: {} })]);
+  const source = tour([step({ audio: {} })]);
   assert.ok(parseTour(source).tour);
-  assert.match(parseTour(source, { strict: true }).errors!.join(), /visual/);
+  assert.match(parseTour(source, { strict: true }).errors!.join(), /audio/);
 });
 
 test("does not mistake changed content for diff syntax", () => {
@@ -116,6 +124,66 @@ test("does not mistake changed content for diff syntax", () => {
   assert.deepEqual(files, [
     { file: "x y.sql", beforeFile: "x y.sql", hunks: [{ oldStart: 1, oldCount: 2, newStart: 1, newCount: 1 }] },
   ]);
+});
+
+const map = {
+  type: "map",
+  title: "M",
+  nodes: [
+    { id: "a", label: "A <b>" },
+    { id: "b", label: "Added", change: "added" },
+    { id: "c", label: "Removed", change: "removed" },
+  ],
+  edges: [
+    { from: "a", to: "b", label: "new way", change: "added" },
+    { from: "a", to: "c", label: "old way", change: "removed" },
+    { from: "a", to: "a", label: "again" },
+  ],
+};
+const withVisual = (visual: object, show: object, extra: object = {}) =>
+  tour([step({ visual: { id: "v", ...show } })], { visuals: { v: visual }, ...extra });
+
+test("rejects visuals that refer to nothing", () => {
+  const errors = (source: string) => parseTour(source).errors?.join("\n") ?? "";
+  assert.match(errors(withVisual({ ...map, edges: [{ from: "a", to: "x" }] }, {})), /visuals\.v\.edges\.0\.to: there is no "x"/);
+  assert.match(errors(withVisual({ ...map, nodes: [...map.nodes, { id: "a", label: "Z" }] }, {})), /"a" is used twice/);
+  assert.match(errors(withVisual(map, { view: "before", highlight: ["b"] })), /"b" is not in the before view/);
+  assert.match(errors(tour([step({ visual: { id: "nope" } })])), /there is no visual "nope"/);
+  assert.equal(errors(withVisual(map, { view: "after", highlight: ["b"] })), "");
+});
+
+const draw = (visual: object, view: "before" | "after" | "both", highlight: string[] = []) => {
+  const parsed = parseTour(withVisual(visual, {}));
+  return drawVisual(parsed.tour!.visuals.v!, { view, highlight, link: (code) => `data-file="${code.file}"` });
+};
+
+test("draws each view of a graph with parts in the same place", () => {
+  const [before, after, both] = [draw(map, "before"), draw(map, "after"), draw(map, "both")];
+  assert.ok(before.includes("Removed") && !before.includes("Added") && !before.includes("new way"));
+  assert.ok(after.includes("Added") && !after.includes("Removed") && !after.includes("old way"));
+  assert.ok(both.includes(">NEW<") && both.includes(">REMOVED<") && !before.includes(">REMOVED<"));
+  const place = (svg: string) => [/viewBox="[^"]*"/.exec(svg)![0], /<text[^>]*>A &lt;b&gt;/.exec(svg)![0]];
+  assert.deepEqual(place(before), place(after));
+  for (const svg of [before, after, both]) assert.ok(!/NaN|Infinity|undefined|<b>/.test(svg));
+});
+
+test("draws every kind of sequence event", () => {
+  const sequence = {
+    type: "sequence",
+    title: "S",
+    participants: [{ id: "a", label: "A", code: { file: "a.ts" } }, { id: "b", label: "B" }],
+    events: [
+      { kind: "call", from: "a", to: "b", label: "ask" },
+      { kind: "group", label: "Loop", events: [{ kind: "failed", id: "f", from: "b", to: "a", label: "lost" }, { kind: "call", from: "b", to: "b", label: "self" }] },
+      { kind: "async", from: "b", to: "a", label: "tell", change: "added" },
+      { kind: "return", from: "b", to: "a", label: "done" },
+      { kind: "note", over: "b", label: "remember" },
+    ],
+  };
+  const svg = draw(sequence, "both", ["f"]);
+  for (const text of ["ask", "Loop", "lost", "self", "tell", "done", "remember", 'data-file="a.ts"', 'class="failed focus"']) assert.ok(svg.includes(text), text);
+  assert.ok(!/NaN|Infinity|undefined/.test(svg));
+  assert.ok(!draw(sequence, "before").includes("tell"));
 });
 
 // A repository whose project sits in a subfolder, to prove paths are relative to the project.
@@ -187,4 +255,17 @@ test("reports places that do not exist", async () => {
   assert.equal(report.errors.length, 2);
   assert.match(report.errors[0]!, /Could not find "nothing" in pay\.ts/);
   assert.match(report.errors[1]!, /no\.ts does not exist after/);
+});
+
+test("checks the code that visuals link to", async () => {
+  const linked = (code: object, change?: string) => ({ ...map, nodes: [{ id: "a", label: "A", code, change }], edges: [] });
+  const check = async (visual: object, extra: object = {}) =>
+    (await validateTour(root, withVisual(visual, {}, extra))).errors.filter((e) => !e.startsWith("Not explained"));
+  assert.deepEqual(await check(linked({ file: "retry.ts", symbol: "retry" })), []);
+  assert.match((await check(linked({ file: "retry.ts", symbol: "no" })))[0]!, /visuals\.v\.a: Could not find declaration of no/);
+  // A removed part is looked up in the old version.
+  assert.deepEqual(await check(linked({ file: "gone.ts" }, "removed"), { versions: { before: base } }), []);
+  assert.match((await check(linked({ file: "gone.ts" }, "removed")))[0]!, /versions\.before is needed/);
+  const unused = await validateTour(root, tour([step()], { visuals: { v: map } }));
+  assert.deepEqual(unused.errors, ["visuals.v: no step shows it"]);
 });

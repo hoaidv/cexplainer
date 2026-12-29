@@ -1,5 +1,5 @@
 import { locate, type Range } from "./anchor.js";
-import { parseTour, type Side, type Tour } from "./format.js";
+import { linkSide, parseTour, visualParts, type Side, type Tour } from "./format.js";
 import { changedFiles, readSide, type ChangedFile, type Hunk } from "./git.js";
 
 export interface Report {
@@ -7,6 +7,9 @@ export interface Report {
   errors: string[];
   warnings: string[];
 }
+
+/** More boxes than this, and the reader starts searching instead of understanding. */
+const MANY_PARTS = 12;
 
 interface Shown {
   file: string;
@@ -53,6 +56,25 @@ export async function validateTour(root: string, source: string): Promise<Report
         const found = locate(text, focus);
         if (found.error !== undefined) errors.push(`${step.id}: ${found.error} in ${focus.file} (${focus.side})`);
         else shown.push({ file: focus.file, side: focus.side, range: focus.text || focus.symbol ? found.range : undefined });
+      }
+    }
+    const used = new Set(tour.chapters.flatMap((c) => c.steps).map((s) => s.visual?.id));
+    for (const [id, visual] of Object.entries(tour.visuals)) {
+      if (!used.has(id)) errors.push(`visuals.${id}: no step shows it`);
+      const count = visual.type === "sequence" ? visual.participants.length : visual.nodes.length;
+      if (count > MANY_PARTS) warnings.push(`visuals.${id}: ${count} parts are hard to take in. Keep what the story needs`);
+      for (const part of visualParts(visual)) {
+        if (!part.code) continue;
+        const side = linkSide(part);
+        const where = `visuals.${id}${part.id ? `.${part.id}` : ""}`;
+        if (side === "before" && !before) {
+          errors.push(`${where}: links to code before the change, so versions.before is needed`);
+          continue;
+        }
+        const text = await read(side, part.code.file);
+        const found = text === undefined ? undefined : locate(text, part.code);
+        if (!found) errors.push(`${where}: ${part.code.file} does not exist ${side} the change`);
+        else if (found.error !== undefined) errors.push(`${where}: ${found.error} in ${part.code.file} (${side})`);
       }
     }
     if (before) errors.push(...unexplained(tour, await changedFiles(root, before, after), shown));

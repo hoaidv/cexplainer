@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
-import { carryLine, locate, type Focus, type Step, type Tour } from "../../core/src/index.js";
+import { carryLine, linkSide, locate, type Focus, type Step, type Tour } from "../../core/src/index.js";
 import { diffUri, sideExists, sideUri } from "./documents.js";
-import { pageHtml } from "./html.js";
+import { pageHtml, type PageMessage } from "./html.js";
 
 export interface Scene {
   root: vscode.Uri;
@@ -50,6 +50,7 @@ export class Stage implements vscode.Disposable {
   private readonly visible = vscode.window.onDidChangeVisibleTextEditors(() => this.paint());
   private threads: vscode.CommentThread[] = [];
   private places: Place[] = [];
+  private scene: Scene | undefined;
   private page: vscode.WebviewPanel | undefined;
   /** Every tab the tour has asked for. */
   private readonly toured = new Set<string>();
@@ -76,20 +77,26 @@ export class Stage implements vscode.Disposable {
       this.toured.add(key);
     };
     if (step.layout.type === "diff") {
+      if (step.visual) await arrangeGroups(2, "columns");
       const { file, beforeFile = file } = step.layout;
       const before = await diffUri(root, tour, "before", beforeFile);
       const after = await diffUri(root, tour, "after", file);
       if (!isCurrent()) return;
+      notes = await notesInDiff(step, places, before, after);
+      if (!isCurrent()) return;
+      const line = notes[0]!.line;
       const title = `${file.split("/").at(-1)} (before ↔ after)`;
       await vscode.commands.executeCommand("vscode.diff", before, after, title, {
         viewColumn: vscode.ViewColumn.One,
         preview: false,
+        // Without this, VS Code scrolls to the first change once it has compared the files.
+        selection: new vscode.Range(line, 0, line, 0),
       });
       open(`${before}|${after}@1`);
-      notes = await notesInDiff(step, places, before, after);
     } else {
       const uris = [...new Map(places.map((p) => [p.uri.toString(), p.uri])).values()];
-      if (uris.length > 1) await arrangeGroups(uris.length, step.layout.arrange);
+      const panes = uris.length + (step.visual && uris.length ? 1 : 0);
+      if (panes > 1) await arrangeGroups(panes, step.layout.arrange);
       // Last to first, which leaves the main place active.
       for (const [i, uri] of [...uris.entries()].reverse()) {
         if (!isCurrent()) return;
@@ -100,12 +107,11 @@ export class Stage implements vscode.Disposable {
     if (!isCurrent()) return;
 
     this.places = places;
-    if (notes.length && problems.length === 0) {
-      this.closePage();
-      notes.forEach((note, i) => this.explain(note, i === 0 ? `${scene.position} · ${step.title}` : "Note", i === 0));
-    } else {
-      this.openPage(scene, problems, opened.size > 0);
-    }
+    this.scene = scene;
+    const beside = notes.length > 0 && problems.length === 0;
+    if (beside) notes.forEach((note, i) => this.explain(note, i === 0 ? `${scene.position} · ${step.title}` : "Note", i === 0));
+    if (!beside || step.visual) this.openPage(scene, problems, !beside, opened.size);
+    else this.closePage();
     this.paint();
     this.reveal(step.layout.type === "diff" ? notes.slice(0, 1) : []);
     await this.closeTabs((key) => !opened.has(key));
@@ -137,23 +143,55 @@ export class Stage implements vscode.Disposable {
     this.threads.push(thread);
   }
 
-  /** Steps about no particular code, and steps whose code is gone, are read as a page. */
-  private openPage(scene: Scene, problems: string[], beside: boolean): void {
-    const column = beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.One;
+  /** Holds visuals, and the text of steps that have no code or whose code is gone. */
+  private openPage(scene: Scene, problems: string[], withBody: boolean, panes: number): void {
+    const column = panes + 1;
     if (!this.page) {
       this.page = vscode.window.createWebviewPanel("cexplainer.page", "", { viewColumn: column, preserveFocus: true }, {
         enableScripts: true,
         localResourceRoots: [],
       });
       this.page.onDidDispose(() => (this.page = undefined));
-      this.page.webview.onDidReceiveMessage((command: unknown) => {
-        if (command === "next" || command === "previous") void vscode.commands.executeCommand(`cexplainer.${command}`);
+      this.page.webview.onDidReceiveMessage((message: PageMessage) => {
+        if (typeof message === "object") void this.follow(message);
+        else void vscode.commands.executeCommand(`cexplainer.${message}`);
       });
     } else {
       this.page.reveal(column, true);
     }
-    this.page.title = scene.step.title;
-    this.page.webview.html = pageHtml(scene, problems);
+    const { visual, title } = scene.step;
+    this.page.title = (!withBody && visual && scene.tour.visuals[visual.id]?.title) || title;
+    this.page.webview.html = pageHtml({ ...scene, problems, withBody });
+  }
+
+  /** Opens the code behind a part of a visual, next to the visual. */
+  private async follow({ open, change }: Exclude<PageMessage, string>): Promise<void> {
+    const { scene } = this;
+    if (!scene) return;
+    const { root, tour, step } = scene;
+    const declared = linkSide({ code: open, change });
+    // In the picture of the old system, a part means its old code, if it had any.
+    const sides = step.visual?.view === "before" && tour.versions.before ? (["before", declared] as const) : [declared];
+    let place: Place | string = "";
+    for (const side of new Set(sides)) {
+      place = await this.find(root, tour, { ...open, side });
+      if (typeof place !== "string") break;
+    }
+    if (this.scene !== scene) return;
+    if (typeof place === "string") {
+      void vscode.window.showWarningMessage(place);
+      return;
+    }
+    // On a full page the visual sits in the first column, so make room beside it.
+    const column = this.page?.viewColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One;
+    this.toured.add(`${place.uri}@${column}`);
+    const { uri } = place;
+    this.places = [...this.places.filter((p) => p.uri.toString() !== uri.toString()), place];
+    const line = new vscode.Position(place.range.start.line, 0);
+    const editor = await vscode.window.showTextDocument(uri, { viewColumn: column, preview: false });
+    editor.selection = new vscode.Selection(line, line);
+    editor.revealRange(new vscode.Range(line, line), vscode.TextEditorRevealType.InCenter);
+    this.paint();
   }
 
   private closePage(): void {
@@ -192,6 +230,7 @@ export class Stage implements vscode.Disposable {
   }
 
   private clear(): void {
+    this.scene = undefined;
     this.threads.forEach((t) => t.dispose());
     this.threads = [];
     this.places = [];
