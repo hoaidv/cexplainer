@@ -1,29 +1,68 @@
 # cexplainer
 
-Your coding agent explains code and changes inside your editor, step by step, like a colleague sitting next to you.
+**Your coding agent explains code to you inside your editor, step by step, like a colleague sitting next to you.**
 
-![A tour step: code, its explanation, and a sequence diagram beside it](docs/images/tour-step.png)
+![How it works: ask for a tour, choose what matters to you, then play the tour in the editor](docs/images/how-it-works.gif)
 
-The agent studies a change, asks what you care about, and writes a **tour**. The plugin plays it: it opens the right files, highlights code, and shows each explanation and visual beside the code it is about.
+<sub>A real run with Claude Code on a small demo project. The conversation is shortened and the waiting is cut.</sub>
 
-- **Asks first.** It suggests concerns specific to your change, and you choose.
-- **Starts from before.** Old and new code, side by side or in one visual.
-- **As visual as needed.** Maps, sequences, flows, states and data, only where words are not enough.
-- **Checked against your code.** Every place a tour points at exists, and changes it leaves out are listed.
-- **Private.** The plugin sends nothing anywhere. Only your agent talks to an LLM.
+## Why
 
-Works with VS Code, and with Claude Code or Codex.
+Coding agents write more and more of the code that you must approve, own and maintain. A diff shows which lines changed. It does not show what happened before, why that was not enough, or what could now go wrong. A summary in the chat tells you more, but far away from the code.
 
-## Quick start
+cexplainer turns the explanation into a **tour**. Your agent opens the right files, points at the lines, and shows its words and diagrams beside the code they are about. So you can check each claim on the spot.
 
-1. Download [cexplainer-0.4.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.4.0.vsix). In VS Code, run **Extensions: Install from VSIX…** and choose it.
-2. Open your project and run **cexplainer: Install Agent Instructions in This Project…**
-3. In a new agent session, ask: *"Explain these changes as a tour."* Answer its questions, or say "go".
-4. Choose **Start Tour** when VS Code offers it. Move with `Ctrl+Alt+.` and `Ctrl+Alt+,`.
+The goal is to close *your* gap: the distance between what you believe about the code and what you need to know to do your job.
 
-To see a tour right away, clone this repository, open it in VS Code and run **cexplainer: Start Tour…**. It explains how visuals were added to cexplainer.
+## It asks before it explains
 
-## Documentation
+You often cannot name what you are missing. So the agent studies the change first, tells you what it sees, and suggests what is worth explaining. You pick.
+
+![The agent warns about a possible double payment, suggests five aspects and asks two questions. The reader answers in one line](docs/images/ask.png)
+
+## It shows, beside the code
+
+In this example, a new retry makes payments more reliable. It also makes it possible to pay twice, which the diff alone does not tell you.
+
+![A tour step: the request that is sent twice, its explanation, and a sequence diagram of the double payment](docs/images/tour-step.png)
+
+| | |
+|---|---|
+| **Starts from before.** Old code opens beside a picture of what happened then.<br><br>![Old code with a sequence diagram of the system before the change](docs/images/step-before.png) | **Then the change.** Diffs, single lines, whole functions, or several files at once.<br><br>![A diff with the explanation under the changed lines](docs/images/step-diff.png) |
+| **Maps of the parts.** Select a part to open its code.<br><br>![A map of the checkout parts beside the code](docs/images/step-map.png) | **Flows for decisions.** Also sequences, states and data, only where words are not enough.<br><br>![A flow that helps the reader decide whether to approve](docs/images/step-flow.png) |
+
+**It stays honest.** Every place a tour points at is checked against your code, and changes it leaves out are listed with the reason. When the code changes later, the tour marks the steps that may be wrong:
+
+![A step marked "Code changed" and another marked "Code gone"](docs/images/step-stale.png)
+
+**It stays private.** The plugin sends nothing anywhere. Only your own agent talks to an LLM.
+
+## Install
+
+![How to install: download the plugin, install it in VS Code, teach your agent, and ask for a tour](docs/images/how-to-install.gif)
+
+You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
+
+1. **Download** [cexplainer-0.4.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.4.0.vsix).
+2. **Install the plugin.** In VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and choose the file.
+3. **Teach your agent.** Open your project, run **cexplainer: Install Agent Instructions in This Project…** and tick the agents you use.
+4. **Ask.** Start a new agent session in that project and say *"Explain these changes as a tour."*
+
+When the tour is written, choose **Start Tour** in VS Code. Move with `Ctrl+Alt+.` and `Ctrl+Alt+,`.
+
+## What to ask for
+
+- *"I need to approve this branch. What should worry me?"*
+- *"Show me the business flow of a refund."*
+- *"Walk one request through all the layers."*
+- *"Why did this fail, and what fixes it?"*
+- *"Explain the architecture of this service with C4."*
+
+Something missing or unclear? Tell your agent. It changes the tour, and the tour updates while you read.
+
+**Want to see one first?** Install the plugin, clone this repository, open it in VS Code and run **cexplainer: Start Tour…**. The tour explains how cexplainer learned to draw.
+
+## Learn more
 
 - [User guide](docs/guide.md): setup, asking for tours, playing them, and fixing problems
 - [Product](docs/product.md): the problem, the goal, the principles and what may come next

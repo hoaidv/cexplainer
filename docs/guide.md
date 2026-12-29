@@ -4,6 +4,8 @@
 
 ## Install
 
+![How to install the plugin, teach your agent and ask for a tour](images/how-to-install.gif)
+
 You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
 
 1. Download [cexplainer-0.4.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.4.0.vsix).
