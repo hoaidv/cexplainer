@@ -1,0 +1,87 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  agent["Coding agent"] -- writes --> tour[("Tour file")]
+  agent -- runs --> validator
+  subgraph core["packages/core"]
+    validator["Validator"]
+    anchor["Finding places"]
+    git["Git access"]
+    draw["Drawing"]
+  end
+  subgraph vscode["packages/vscode"]
+    player["Player"] --> stage["Stage"] --> page["Pages and Book"]
+  end
+  validator -- reads --> tour
+  validator --> anchor
+  validator --> git
+  tour --> player
+  stage --> anchor
+  stage --> git
+  page --> draw
+```
+
+| Part | Job |
+|---|---|
+| `skills/explain-changes` | Teaches the agent the method (`SKILL.md`), the choices (`aspects.md`) and the format (`format.md`) |
+| `core/src/format.ts` | The tour format. Types, the JSON Schema and the checks all come from here |
+| `core/src/anchor.ts` | Finds the code a step points at |
+| `core/src/git.ts` | Reads old versions and lists what changed |
+| `core/src/validate.ts` | Checks a tour against the real code |
+| `core/src/draw.ts` | Draws visuals as SVG |
+| `vscode/src/player.ts` | Knows the tour and the current step |
+| `vscode/src/stage.ts` | Sets up the editor for one step |
+| `vscode/src/documents.ts` | Opens old versions as read-only files |
+| `vscode/src/html.ts` | The Book, full-page steps and visuals |
+
+`core` knows nothing about any editor. A plugin for another one can reuse all of it, or follow the same format.
+
+## Decisions
+
+**The agent writes a file.** Recording needs no connection between agent and editor, works with any agent that can write files, and can be checked before anyone sees it. Live control can later send the same steps one at a time.
+
+**Every step describes its whole scene.** It says what should be on screen, not "open a split". So Previous, Next and any jump in the Book give the same result, whatever came before.
+
+**Code is named by quoting it, not by line number.** Agents get line numbers wrong, and code moves. A place that matches nothing, or more than one thing, is an error and never a guess.
+
+**Symbols are found by their shape.** Declarations are recognized by patterns and their end by indentation, without a parser for each language. This way the validator and every plugin agree in any language. It can miss unusual declarations. The validator reports that, and the author quotes text instead.
+
+**The validator covers every change.** Each changed part must be in some step or be listed in `minor` with a reason. An author can set aside part of a file, so that nobody pads the story just to pass the check.
+
+**Visuals are data, not diagram source.** Structure can be checked, parts can link to code, and one visual can hold both versions of a system. The layout always includes hidden parts, so nothing jumps between the before and after views.
+
+**Visuals are drawn without a browser.** The result is SVG text that any editor can show.
+
+**In VS Code, explanations are comment threads.** They are the only supported element that sits in the code, scrolls with it and holds Markdown and buttons.
+
+**In a diff, explanations go on the new side.** VS Code hides the old side when space is short, and anything on it.
+
+**Tours are not trusted.** They may come from someone else's repository. Paths cannot leave the project, revisions cannot act as Git options, raw HTML is off, pages run only the plugin's own script, and the plugin stays off in untrusted folders.
+
+## Develop
+
+```bash
+npm install
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run package
+```
+
+The last command writes `packages/vscode/cexplainer.vsix`. The skill and the validator are bundled into it.
+
+To release a version:
+
+1. Raise the version in both `package.json` files under `packages`.
+2. Run `npm install`, `npm test` and `npm run package`.
+3. Put the new file in `releases/` in place of the old one. `*.vsix` is ignored, so add it with `git add -f`.
+4. Update the download links in `README.md` and `docs/guide.md`.
