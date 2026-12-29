@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { carryLine, linkSide, locate, type Focus, type Step, type Tour } from "../../core/src/index.js";
 import { diffUri, sideExists, sideUri } from "./documents.js";
-import { pageHtml, type PageMessage } from "./html.js";
+import { CHANGED, pageHtml, type PageMessage } from "./html.js";
 
 export interface Scene {
   root: vscode.Uri;
@@ -11,6 +11,8 @@ export interface Scene {
   position: string;
   first: boolean;
   last: boolean;
+  /** The step's code is no longer what it was when the tour was checked. */
+  changed: boolean;
 }
 
 interface Place {
@@ -109,6 +111,7 @@ export class Stage implements vscode.Disposable {
     this.places = places;
     this.scene = scene;
     const beside = notes.length > 0 && problems.length === 0;
+    if (beside && scene.changed) notes[0]!.markdown = `**${CHANGED}** Read what follows with care.\n\n${notes[0]!.markdown}`;
     if (beside) notes.forEach((note, i) => this.explain(note, i === 0 ? `${scene.position} · ${step.title}` : "Note", i === 0));
     if (!beside || step.visual) this.openPage(scene, problems, !beside, opened.size);
     else this.closePage();

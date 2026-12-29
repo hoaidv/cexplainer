@@ -26,6 +26,12 @@ async function git(root: string, args: string[]): Promise<string> {
   return stdout;
 }
 
+export async function requireCommit(root: string, ref: string): Promise<void> {
+  await git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).catch(() => {
+    throw new Error(`Git has no commit ${ref} here`);
+  });
+}
+
 /** The file's text at a revision, or undefined if it did not exist there. */
 export async function readAt(root: string, ref: string, file: string): Promise<string | undefined> {
   if (ref === "worktree") {
@@ -42,9 +48,7 @@ export async function readAt(root: string, ref: string, file: string): Promise<s
   try {
     await git(root, ["cat-file", "-e", object]);
   } catch {
-    await git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).catch(() => {
-      throw new Error(`Git has no commit ${ref} here`);
-    });
+    await requireCommit(root, ref);
     return undefined;
   }
   return git(root, ["cat-file", "blob", object]);

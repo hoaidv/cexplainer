@@ -43,15 +43,16 @@ An agent knows the code but not the reader, and it cannot see the reader frown. 
 
 ## What it does today
 
-Version 0.3.0, for VS Code.
+Version 0.4.0, for VS Code.
 
 | Area | Included |
 |---|---|
 | **Playing** | Previous, Next, and the Book, where you pick any step. "Just the essentials" hides background steps |
+| **Several tours** | A list with your progress. Each tour continues where you stopped |
 | **Showing code** | Files, up to 3 panes in columns or rows, diffs, old versions from Git, highlighted lines, blocks, symbols or text |
 | **Visuals** | Maps, sequences, flows, states and data. One visual can show the system before and after. Parts link to their code |
 | **Explaining** | A skill with 14 aspects, 7 structures, and questions before writing |
-| **Checking** | A validator that finds places that do not exist and changes that are not mentioned |
+| **Checking** | A validator that finds places that do not exist and changes that are not mentioned. Tours are marked when the code has moved on |
 | **Agents** | Claude Code and Codex |
 
 See the [user guide](guide.md) for how to use it and the [architecture](architecture.md) for how it is built.
@@ -60,16 +61,16 @@ See the [user guide](guide.md) for how to use it and the [architecture](architec
 
 - **Not a code reviewer.** The agent may find problems while it explains, but a tour is not a promise that there are no others.
 - **Not a documentation generator.** A tour is for a reader with a purpose at a moment in time.
+- **Not a chat with your agent.** The plugin does not send your reactions or questions to the agent. To go deeper or change a tour, tell the agent in its own session.
 - **Not an LLM client.** The plugin does not call an LLM and does not send your code anywhere.
 
 ## Where it could go next
 
 These are ideas in rough order, not promises.
 
-1. **Showing the gap while reading.** "I'm lost", "why?" or "I know this" at any step, sent back to the agent.
-2. **Live tours.** The agent drives the editor directly and reacts to the reader, using the same steps as a recorded tour. A good live tour can be saved.
-3. **More editors.** JetBrains first, since it allows richer pop-overs. The format, the validator and the drawing do not depend on VS Code.
-4. **Richer explanations.** More visuals, once real tours show where the current ones fall short.
+1. **Live tours.** The agent drives the editor directly, using the same steps as a recorded tour. A good live tour can be saved.
+2. **More editors.** JetBrains first, since it allows richer pop-overs. The format, the validator and the drawing do not depend on VS Code.
+3. **Richer explanations.** More visuals, once real tours show where the current ones fall short.
 
 ## Open questions
 

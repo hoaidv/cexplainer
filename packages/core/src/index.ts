@@ -3,3 +3,4 @@ export * from "./format.js";
 export * from "./git.js";
 export * from "./validate.js";
 export * from "./draw.js";
+export * from "./stamp.js";

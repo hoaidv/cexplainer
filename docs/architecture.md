@@ -29,8 +29,10 @@ flowchart LR
 | `core/src/anchor.ts` | Finds the code a step points at |
 | `core/src/git.ts` | Reads old versions and lists what changed |
 | `core/src/validate.ts` | Checks a tour against the real code |
+| `core/src/stamp.ts` | Records what the code behind each step looked like, to notice later changes |
 | `core/src/draw.ts` | Draws visuals as SVG |
 | `vscode/src/player.ts` | Knows the tour and the current step |
+| `vscode/src/library.ts` | Knows all tours, the reader's place in each, and which ones the code has left behind |
 | `vscode/src/stage.ts` | Sets up the editor for one step |
 | `vscode/src/documents.ts` | Opens old versions as read-only files |
 | `vscode/src/html.ts` | The Book, full-page steps and visuals |
@@ -48,6 +50,10 @@ flowchart LR
 **Symbols are found by their shape.** Declarations are recognized by patterns and their end by indentation, without a parser for each language. This way the validator and every plugin agree in any language. It can miss unusual declarations. The validator reports that, and the author quotes text instead.
 
 **The validator covers every change.** Each changed part must be in some step or be listed in `minor` with a reason. An author can set aside part of a file, so that nobody pads the story just to pass the check.
+
+**The validator stamps the tour.** When a tour passes, the validator writes `checked` at its end: a short fingerprint of the code behind each step. File dates would not do, since Git changes them, and neither would the plugin's memory, since it may be closed when the code changes. Fingerprints ignore position and indentation, so moved code does not count as changed. Tours between two commits need none.
+
+**Places are remembered by the plugin.** A tour can be shared, so the reader's progress stays out of it.
 
 **Visuals are data, not diagram source.** Structure can be checked, parts can link to code, and one visual can hold both versions of a system. The layout always includes hidden parts, so nothing jumps between the before and after views.
 

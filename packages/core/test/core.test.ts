@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { carryLine, changedFiles, drawVisual, locate, parseDiff, parseTour, readAt, validateTour } from "../src/index.js";
+import { carryLine, changedFiles, checkStaleness, drawVisual, locate, parseDiff, parseTour, readAt, validateTour, withStamps } from "../src/index.js";
 
 const lines = (source: string, query: Parameters<typeof locate>[1]) => {
   const found = locate(source, query);
@@ -281,4 +281,59 @@ test("lets a tour set aside part of a file, but nothing that did not change", as
   assert.deepEqual(await check({ symbol: "charge" }), ["Not explained: pay.ts line 6 of the old version (removed)"]);
   assert.deepEqual(await check({}, { text: "nope" }), ['minor: Could not find "nope" in pay.ts (after)']);
   assert.deepEqual(await check({}, { text: "function charge" }), ["minor: nothing changed at pay.ts line 1 (after)"]);
+});
+
+test("notices when the code behind a checked tour moves on", async () => {
+  put("a.ts", "function one() {\n  return 1;\n}\n\nfunction two() {\n  return 2;\n}\n");
+  const focus = (symbol: string) => [{ file: "a.ts", symbol }];
+  const source = tour([step({ focus: focus("one") }), step({ id: "s2", focus: focus("two") }), step({ id: "s3", focus: [{ file: "a.ts", text: "return 2" }] })]);
+  const { tour: checked, stamps, errors } = await validateTour(root, source);
+  assert.deepEqual(errors, []);
+  const stamped = withStamps(source, checked!, stamps);
+  const stale = async (text = stamped) => {
+    const { missing, changed, problem } = await checkStaleness(root, parseTour(text).tour!);
+    return { missing, changed, problem };
+  };
+  const fine = { missing: [], changed: [], problem: undefined };
+  assert.deepEqual(await stale(), fine);
+
+  // Moved and re-indented code says the same.
+  put("a.ts", "// new\n  function one() {\n    return 1;\n  }\n\nfunction two() {\n  return 2;\n}\n");
+  assert.deepEqual(await stale(), fine);
+
+  put("a.ts", "function one() {\n  return 1;\n}\n\nfunction two() {\n  if (x) return 2;\n}\n");
+  assert.deepEqual(await stale(), { ...fine, changed: ["s2", "s3"] });
+  assert.match((await validateTour(root, stamped)).warnings.join(), /s2: the code it shows has changed/);
+  // A tour that was never checked, or a step that now points elsewhere, has nothing to compare with.
+  assert.deepEqual(await stale(source), fine);
+  assert.deepEqual((await stale(stamped.replace('"symbol":"two"', '"symbol":"one"'))).changed, ["s3"]);
+
+  put("a.ts", "function one() {\n  return 1;\n}\n");
+  assert.deepEqual(await stale(), { ...fine, missing: ["s2", "s3"] });
+  rmSync(join(root, "a.ts"));
+  assert.deepEqual((await stale()).missing, ["s1", "s2", "s3"]);
+});
+
+test("names files with changes newer than the tour", async () => {
+  const minor = ["new.ts", "gone.ts", "retry.ts", "pay.ts"].map((file) => ({ file, reason: "r" }));
+  const check = (versions: object) => checkStaleness(root, parseTour(tour([step()], { versions, minor })).tour!);
+  assert.deepEqual((await check({ before: base })).unexplained, []);
+  put("later.ts", "x\n");
+  assert.deepEqual((await check({ before: base })).unexplained, ["later.ts"]);
+  rmSync(join(root, "later.ts"));
+  assert.match((await check({ before: "deadbeef" })).problem!, /no commit deadbeef/);
+});
+
+test("adds stamps without touching the rest of the file", () => {
+  const source = '{\n  "version": 1, "title": "T",\n  "chapters": [{ "title": "C", "steps": [{ "id": "s1", "title": "T", "body": "}" }] }]\n}\n';
+  const add = (text: string, stamps: Record<string, string>) => withStamps(text, parseTour(text, { strict: true }).tour!, stamps);
+  const one = add(source, { s1: "a.b" });
+  assert.ok(one.startsWith(source.slice(0, -3) + ',\n  "checked": {\n    "at": '));
+  assert.equal(add(one, { s1: "a.b" }), one);
+  const two = add(one, { s1: "a.c" });
+  assert.deepEqual([two.match(/"checked"/g)!.length, JSON.parse(two).checked.steps], [1, { s1: "a.c" }]);
+  assert.equal(add(one, {}), source);
+  // Moved to the front by an author: still valid, though reformatted.
+  const { checked, ...rest } = JSON.parse(one);
+  assert.deepEqual(JSON.parse(add(JSON.stringify({ checked, ...rest }), { s1: "z.z" })).checked.steps, { s1: "z.z" });
 });

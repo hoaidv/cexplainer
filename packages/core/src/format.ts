@@ -155,6 +155,12 @@ function makeTour(strict: boolean) {
       )
       .default([])
       .describe("Changes the tour deliberately does not explain, and why. A whole file, or one place in it."),
+    checked: object({
+      at: z.iso.datetime(),
+      steps: z.record(id, z.string()),
+    })
+      .optional()
+      .describe("Written by the validator, to notice later that the code behind a step has changed. Do not edit."),
   }).superRefine((tour, ctx) => {
     for (const [name, v] of Object.entries(tour.visuals))
       for (const { path, message } of visualProblems(v)) ctx.addIssue({ code: "custom", path: ["visuals", name, ...path], message });

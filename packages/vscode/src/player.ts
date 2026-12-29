@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
-import { parseTour, type Step, type Tour } from "../../core/src/index.js";
+import { compareStamp, readAt, stampOf, type Step, type Tour } from "../../core/src/index.js";
 import type { BookState } from "./html.js";
+import { readTour, shownSteps, type Bookmarks } from "./library.js";
 import { Stage } from "./stage.js";
 
 interface Playing {
@@ -20,9 +21,13 @@ export class Player implements vscode.Disposable {
   readonly onDidChange = this.changed.event;
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
 
-  constructor() {
+  constructor(private readonly bookmarks: Bookmarks) {
     this.status.command = "cexplainer.book";
     this.status.tooltip = "Open the tour's Book";
+  }
+
+  get uri(): vscode.Uri | undefined {
+    return this.playing?.uri;
   }
 
   get state(): BookState | undefined {
@@ -31,20 +36,28 @@ export class Player implements vscode.Disposable {
     return { tour, current, essentials, steps: this.steps() };
   }
 
+  /** Starts a tour where the reader left it, or from the top once they have finished it. */
   async start(uri: vscode.Uri): Promise<void> {
+    if (this.isPlaying(uri)) return this.show();
     const tour = await load(uri);
     if (!tour) return;
     await this.stop();
     const root = vscode.Uri.joinPath(uri, "../..");
-    const current = tour.chapters[0]!.steps[0]!;
-    this.playing = { uri, root, tour, current, essentials: false, stage: new Stage() };
+    const { step, finished, essentials = false } = this.bookmarks.get(uri) ?? {};
+    const steps = tour.chapters.flatMap((c) => c.steps);
+    const current = (!finished && steps.find((s) => s.id === step)) || steps[0]!;
+    this.playing = { uri, root, tour, current, essentials, stage: new Stage() };
     await this.show();
+  }
+
+  isPlaying(uri: vscode.Uri): boolean {
+    return this.playing?.uri.toString() === uri.toString();
   }
 
   /** Picks up a rewritten tour, keeping the reader's place where that step still exists. */
   async reload(uri: vscode.Uri): Promise<void> {
     const { playing } = this;
-    if (playing?.uri.toString() !== uri.toString()) return;
+    if (!playing || !this.isPlaying(uri)) return;
     const tour = await load(uri);
     if (!tour || this.playing !== playing) return;
     const steps = tour.chapters.flatMap((c) => c.steps);
@@ -75,13 +88,17 @@ export class Player implements vscode.Disposable {
 
   async show(): Promise<void> {
     if (!this.playing) return;
-    const { root, tour, current, stage } = this.playing;
+    const { uri, root, tour, current, essentials, stage } = this.playing;
     const steps = this.steps();
     const at = steps.indexOf(current);
     const position = `${at + 1}/${steps.length}`;
-    this.announce();
+    const last = at === steps.length - 1;
     const turn = ++this.turn;
-    await stage.show({ root, tour, step: current, position, first: at === 0, last: at === steps.length - 1 }, () => turn === this.turn);
+    void this.bookmarks.set(uri, { step: current.id, finished: last, essentials });
+    this.announce();
+    const changed = await hasChanged(root, tour, current);
+    if (turn !== this.turn) return;
+    await stage.show({ root, tour, step: current, position, first: at === 0, last, changed }, () => turn === this.turn);
   }
 
   async stop(): Promise<void> {
@@ -96,9 +113,7 @@ export class Player implements vscode.Disposable {
 
   /** The step being read always stays listed, even when it is optional. */
   private steps(): Step[] {
-    if (!this.playing) return [];
-    const { tour, essentials, current } = this.playing;
-    return tour.chapters.flatMap((c) => c.steps).filter((s) => !essentials || !s.optional || s === current);
+    return this.playing ? shownSteps(this.playing.tour, this.playing.essentials, this.playing.current.id) : [];
   }
 
   private announce(): void {
@@ -127,8 +142,14 @@ export class Player implements vscode.Disposable {
   }
 }
 
-export async function readTour(uri: vscode.Uri) {
-  return parseTour(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
+/** Whether a step shows other code than when its tour was checked. */
+async function hasChanged(root: vscode.Uri, tour: Tour, step: Step): Promise<boolean> {
+  try {
+    const stamp = await stampOf(tour, step, (file) => readAt(root.fsPath, "worktree", file));
+    return !!stamp && compareStamp(tour, step.id, stamp) === "changed";
+  } catch {
+    return false; // The stage reports files that cannot be read.
+  }
 }
 
 async function load(uri: vscode.Uri): Promise<Tour | undefined> {
