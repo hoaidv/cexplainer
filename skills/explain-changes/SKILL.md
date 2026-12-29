@@ -96,6 +96,8 @@ Run the script beside this file from the project root, and fix every error until
 node <this skill's folder>/cexplainer.mjs validate .cexplainer/<short-name>.tour.json
 ```
 
+When it prints `OK`, it also adds `checked` to the end of the file, so that the plugin notices later changes to the code. Do not write or edit that part, and run the script again after every edit.
+
 That proves that places exist, not that the explanation is right or good. So then read the tour from start to end as the reader, seeing only what it shows, and check:
 
 - Is each statement true of the code it points at? Open it and look.
@@ -106,5 +108,7 @@ That proves that places exist, not that the explanation is right or good. So the
 ## 6. Hand over
 
 Tell the reader the tour's name, that they can play it with "cexplainer: Start Tour", which of their questions it answers, and anything you could not answer. Offer to go deeper on any step. If they come back with a question, it shows where the gap was: change that step instead of adding one at the end.
+
+**When the code has moved on**, the plugin marks the tour, and the reader may ask you to update it. Run the script first. Errors name places that are gone and changes that are missing. Warnings name steps whose code has changed: read that code, and correct the text if it is no longer true. The next run accepts the code as it is, so read before you run it again.
 
 If they showed a lasting preference ("I always want to see the business flow first"), offer to note it in `.cexplainer/reader.md`, and write it only if they agree. Keep it short, in their words.

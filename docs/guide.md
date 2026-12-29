@@ -6,7 +6,7 @@
 
 You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
 
-1. Download [cexplainer-0.3.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.3.0.vsix).
+1. Download [cexplainer-0.4.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.4.0.vsix).
 2. In VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and choose the file.
 
 ## Set up a project
@@ -49,7 +49,7 @@ Write your standing concerns in `.cexplainer/reader.md`. The agent reads it befo
 
 ## Play a tour
 
-When a tour is written, VS Code offers to start it. You can also run **cexplainer: Start Tour…** at any time.
+When a tour is written, VS Code offers to start it. You can also pick one in the **Book**, in the side bar, or run **cexplainer: Start Tour…** at any time.
 
 | To | Do this |
 |---|---|
@@ -70,6 +70,28 @@ When a tour is written, VS Code offers to start it. You can also run **cexplaine
 
 If something is still unclear, ask your agent about that step. It can improve the tour, and the tour updates while you read.
 
+### Several tours
+
+One tour plays at a time. The Book lists every tour in the project, newest first, with how far you got. Select one to **continue where you stopped**. A tour you finished starts from the top.
+
+![The Book lists three tours, each marked with how the code has moved on](images/tour-list.png)
+
+While a tour plays, **All tours** opens the list and shows how many new ones have arrived. Switching is safe, because your place is kept. Places are remembered on your computer, per project, and are not part of the tour.
+
+### Tours the code has left behind
+
+Tours grow old when the code moves on. The Book compares them with your code and marks what it finds:
+
+| Mark | Meaning |
+|---|---|
+| **Steps point at code that is gone** | The place no longer exists. The step tells you so instead of guessing |
+| **Steps explain code that has changed** | The place is still there but holds other code, so the text may be wrong. The step carries a warning |
+| **Newer changes are not in this tour** | The change it explains has grown since |
+
+Ask your agent to update the tour, and it will look at the marked steps. A tour between two commits shows those commits, so it does not grow old.
+
+A tour without a mark is not proven right. The plugin only looks at the code a step points at, not at code elsewhere that may affect it. Tours written before version 0.4.0 can show the first and last marks only, until the validator runs on them again.
+
 ## Keep or share tours
 
 Tours are files in `.cexplainer/`. Commit them to share them, or add the folder to `.gitignore`. A tour of a change needs the commit it started from, so it plays only where that commit exists.
@@ -78,7 +100,7 @@ Tours are files in `.cexplainer/`. Commit them to share them, or add the folder 
 
 | You see | Do this |
 |---|---|
-| "This step no longer matches the code" | The code changed after the tour was written. Ask the agent to update the tour |
+| "This step no longer matches the code", or "This code has changed …" | The code changed after the tour was written. Ask the agent to update the tour |
 | "This tour cannot be played" | The file is not valid. Ask the agent to run the validator and fix it |
 | The agent does not know the skill | Start a new session in the folder that contains `.claude` or `.agents`. For a cloud session, commit and push that folder first |
 | "Git has no commit …" | Fetch the branch that the tour is about |

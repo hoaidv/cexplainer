@@ -115,4 +115,6 @@ In a step: `"visual": { "id": "payments", "view": "before", "highlight": ["check
 
 The check fails if a changed part is neither in some `focus` nor in `minor`. List unrelated local changes here too, saying that they are unrelated.
 
+**checked.** Written by the validator. Leave it alone.
+
 **body and note** are Markdown: emphasis, lists, tables and code. No HTML or images.

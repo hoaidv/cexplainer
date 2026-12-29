@@ -16,7 +16,7 @@ Works with VS Code, and with Claude Code or Codex.
 
 ## Quick start
 
-1. Download [cexplainer-0.3.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.3.0.vsix). In VS Code, run **Extensions: Install from VSIX…** and choose it.
+1. Download [cexplainer-0.4.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.4.0.vsix). In VS Code, run **Extensions: Install from VSIX…** and choose it.
 2. Open your project and run **cexplainer: Install Agent Instructions in This Project…**
 3. In a new agent session, ask: *"Explain these changes as a tour."* Answer its questions, or say "go".
 4. Choose **Start Tour** when VS Code offers it. Move with `Ctrl+Alt+.` and `Ctrl+Alt+,`.
