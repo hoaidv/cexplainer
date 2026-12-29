@@ -1,0 +1,180 @@
+{
+  "name": "cexplainer-vscode",
+  "displayName": "cexplainer",
+  "description": "Guided tours of your code and changes, written by your coding agent",
+  "version": "0.1.0",
+  "publisher": "hoaidv",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hoaidv/cexplainer.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Education",
+    "Visualization",
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "workspaceContains:.cexplainer/*.tour.json"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Tours run Git in your project."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "cexplainer.start",
+        "title": "Start Tour…",
+        "category": "cexplainer",
+        "icon": "$(play)"
+      },
+      {
+        "command": "cexplainer.next",
+        "title": "Next Step",
+        "category": "cexplainer",
+        "icon": "$(arrow-right)",
+        "enablement": "cexplainer.hasNext"
+      },
+      {
+        "command": "cexplainer.previous",
+        "title": "Previous Step",
+        "category": "cexplainer",
+        "icon": "$(arrow-left)",
+        "enablement": "cexplainer.hasPrevious"
+      },
+      {
+        "command": "cexplainer.book",
+        "title": "Open Book",
+        "category": "cexplainer",
+        "icon": "$(book)"
+      },
+      {
+        "command": "cexplainer.show",
+        "title": "Show Current Step Again",
+        "category": "cexplainer",
+        "icon": "$(target)",
+        "enablement": "cexplainer.playing"
+      },
+      {
+        "command": "cexplainer.stop",
+        "title": "End Tour",
+        "category": "cexplainer",
+        "icon": "$(close)",
+        "enablement": "cexplainer.playing"
+      },
+      {
+        "command": "cexplainer.installInstructions",
+        "title": "Install Agent Instructions in This Project…",
+        "category": "cexplainer"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "cexplainer.next",
+        "key": "ctrl+alt+.",
+        "when": "cexplainer.playing"
+      },
+      {
+        "command": "cexplainer.previous",
+        "key": "ctrl+alt+,",
+        "when": "cexplainer.playing"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cexplainer",
+          "title": "cexplainer",
+          "icon": "media/book.svg"
+        }
+      ]
+    },
+    "views": {
+      "cexplainer": [
+        {
+          "id": "cexplainer.book",
+          "name": "Book",
+          "type": "webview"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "cexplainer.start",
+          "when": "view == cexplainer.book",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cexplainer.stop",
+          "when": "view == cexplainer.book && cexplainer.playing",
+          "group": "navigation@2"
+        }
+      ],
+      "comments/commentThread/title": [
+        {
+          "command": "cexplainer.previous",
+          "when": "commentController == cexplainer && commentThread == step",
+          "group": "inline@1"
+        },
+        {
+          "command": "cexplainer.next",
+          "when": "commentController == cexplainer && commentThread == step",
+          "group": "inline@2"
+        },
+        {
+          "command": "cexplainer.book",
+          "when": "commentController == cexplainer && commentThread == step",
+          "group": "inline@3"
+        }
+      ]
+    },
+    "configurationDefaults": { "comments.openView": "never" },
+    "colors": [
+      {
+        "id": "cexplainer.focusBackground",
+        "description": "Background of the code a tour step points at",
+        "defaults": {
+          "dark": "#4da3ff26",
+          "light": "#0a66c21f",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      },
+      {
+        "id": "cexplainer.focusBorder",
+        "description": "Marker beside the code a tour step points at",
+        "defaults": {
+          "dark": "#4da3ff",
+          "light": "#0a66c2",
+          "highContrast": "contrastActiveBorder",
+          "highContrastLight": "contrastActiveBorder"
+        }
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "**/.cexplainer/*.tour.json",
+        "url": "./dist/tour.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "vsce package --no-dependencies --allow-missing-repository --out cexplainer.vsix"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0"
+  },
+  "dependencies": {
+    "markdown-it": "^15.2.2"
+  }
+}

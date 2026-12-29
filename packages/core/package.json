@@ -1,0 +1,20 @@
+{
+  "name": "cexplainer",
+  "version": "0.1.0",
+  "description": "Tour format, validator and CLI for guided code explanations",
+  "type": "module",
+  "bin": {
+    "cexplainer": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "tour.schema.json"
+  ],
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/cli.js",
+    "test": "esbuild test/core.test.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/core.test.js && node --test dist/core.test.js"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
