@@ -269,3 +269,16 @@ test("checks the code that visuals link to", async () => {
   const unused = await validateTour(root, tour([step()], { visuals: { v: map } }));
   assert.deepEqual(unused.errors, ["visuals.v: no step shows it"]);
 });
+
+test("lets a tour set aside part of a file, but nothing that did not change", async () => {
+  const minor = (...entries: object[]) => [
+    ...["new.ts", "gone.ts", "retry.ts"].map((file) => ({ file, reason: "r" })),
+    ...entries.map((e) => ({ file: "pay.ts", reason: "r", ...e })),
+  ];
+  const check = async (...entries: object[]) =>
+    (await validateTour(root, tour([step()], { versions: { before: base }, minor: minor(...entries) }))).errors.map((e) => e.split(". ")[0]);
+  assert.deepEqual(await check({ symbol: "charge" }, { side: "before", text: "print();" }), []);
+  assert.deepEqual(await check({ symbol: "charge" }), ["Not explained: pay.ts line 6 of the old version (removed)"]);
+  assert.deepEqual(await check({}, { text: "nope" }), ['minor: Could not find "nope" in pay.ts (after)']);
+  assert.deepEqual(await check({}, { text: "function charge" }), ["minor: nothing changed at pay.ts line 1 (after)"]);
+});

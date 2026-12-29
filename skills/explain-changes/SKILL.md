@@ -1,170 +1,110 @@
 ---
 name: explain-changes
-description: Write a guided code tour that the cexplainer editor plugin plays, walking a person through changes or existing code step by step. Use when the user asks for a tour, a walkthrough, or to have changes or code explained in their editor.
+description: Explain code or changes to a person as a guided tour that the cexplainer editor plugin plays step by step. Suggests what is worth explaining and asks what the reader cares about before writing. Use when the user asks for a tour, a walkthrough, or to have changes or code explained in their editor.
 ---
 
 # Explain code as a tour
 
-Write a tour file. The reader's editor plays it: each step opens the right files, highlights code and shows your explanation beside it. Write it as if you were sitting next to a colleague.
+You write a tour file. The reader's editor plays it: each step opens the right files, highlights code and shows your words beside it.
 
-## Steps
+**The goal is to close the reader's gap**: the distance between what they believe about the code now and what they need to believe to do their job. A step that closes part of the gap belongs. A true step that closes nothing is noise. Describing every change is not the goal.
 
-1. **Understand.** Read the whole change (`git diff <base>`, plus untracked files) and the code around it, including callers. For a question about existing code, read what it involves.
-2. **Plan the story** before writing: what must the reader know first, and what is the one thing they should remember?
-3. **Write** `.cexplainer/<short-name>.tour.json` in the project root.
-4. **Check** it with the script beside this file, from the project root:
-   ```
-   node <this skill's folder>/cexplainer.mjs validate .cexplainer/<short-name>.tour.json
-   ```
-   Fix every error and run it again until it prints `OK`. A passing check means that places exist, not that the explanation is right: reread each step against its code.
-5. **Tell the user** the tour's name and that they can play it with "cexplainer: Start Tour".
+You start with a handicap. You know this code, perhaps because you just wrote it, so you will underestimate what is hard to see. And you cannot see the reader frown. So you ask first.
 
-## Telling the story
+Work in this order. Do not skip to writing.
 
-Order by idea, never by file. A good default:
+## 1. Study
 
-1. **Overview.** What this part of the system does, who is responsible for what, and what the change achieves. Usually a step without `focus`.
-2. **Before.** How it worked, and where that fell short. "Before" is the old design, not just the old lines. If it spanned files, follow one concrete scenario through them ("a customer pays and the gateway times out"), one step per stop, with `side: "before"`.
-3. **Change.** The new solution. If you traced a scenario, take it through the new code the same way so the differences stand out. Use a `diff` step where seeing old and new together helps.
-4. **Impact.** Callers, edge cases, tests, and what to look out for.
-5. **Compare** with alternatives, only if there was a real choice.
+Read `.cexplainer/reader.md` if it exists: it holds what this reader usually cares about.
 
-Scale to what is hard, not to the number of lines. A small fix may need two steps. A rename across 200 files needs one step with an example, and the rest under `minor`. A five-line locking change may need six steps.
+Read the whole change (`git diff <base>`, plus untracked files) and the code around it: callers, tests, and what it touches outside the code. For a question about existing code, read what it involves. While you read, collect:
 
-**Visuals.** Start without one. Add a visual only when it shows something that the code and a short text cannot:
+- **What it does for the business or the user**, not only for the code.
+- **Surprises**: where the code does something its name, or common sense, would not suggest.
+- **Risks**: what could go wrong in production, including what the change makes *newly* possible. Repeated actions, partial failure, concurrency, old data, security, cost.
+- **Choices**: what was decided, and what else was possible.
+- **Holes**: what is not tested, not handled, or not known.
+
+If you wrote the change, read it as a critic would. You are a witness here, not its salesperson.
+
+## 2. Suggest and ask, then stop
+
+Send one short message **before writing anything**. The reader often cannot name what they are missing, so do not just ask what they want: show them what is there to ask about.
+
+1. **What I see.** The change in one or two sentences, in terms of what it is for. This lets them correct you early.
+2. **What seems worth explaining.** 3 to 5 aspects, each written as a question about *this* change that a careful reviewer would ask, with a few words on why it matters. Mark the ones you recommend. Include at least one risk or surprise you found, even if it is unflattering. [aspects.md](aspects.md) lists aspects and structures to draw from.
+3. **At most three questions**, only where the answer would change the tour. Offer choices, with your default first:
+   - *Purpose*: deciding whether to approve, taking over the code, learning the system, or explaining it to others?
+   - *Starting point*: how well do you know this area?
+   - *Shape*: the structure you propose, by name, and the one real alternative if there is one.
+
+"Is there a risk that a customer pays twice, now that failed calls are sent again?" is an aspect. "Error handling" is not: it could be said about any change.
+
+Use your tool for asking the user questions if you have one, with several choices allowed for the aspects. Otherwise ask in plain text, numbered, and say that "go" accepts your suggestions. Then **stop and wait for the answer.**
+
+- Do not ask what the request, the conversation or `reader.md` already answers. If they named their aspects, confirm by using them, and add only what they may have missed.
+- For a very small change, make it one or two sentences: what you would show, and the one thing you would ask.
+- Go ahead without asking only if they told you to, or if nobody can answer. Then say which assumptions you made, in your last message and in the first step.
+- If you found something that looks like a real bug, say so now, plainly. Do not save it for the tour.
+
+## 3. Plan
+
+Write down for yourself, and do not put in the tour:
+
+- **Now**: what the reader probably believes, from their answers.
+- **Needed**: what they must believe to do what they came for. One to three sentences.
+- **Path**: the questions that lead from one to the other, in the order they come up. Each becomes a step. The answer to one should raise the next.
+
+Choose a structure from [aspects.md](aspects.md). Then cut: remove every step without which the reader would still get there. What is left out goes to `minor` with an honest reason. Never lengthen a step or add a note only to mention a change.
+
+## 4. Write
+
+Write `.cexplainer/<short-name>.tour.json` in the project root. [format.md](format.md) has the format: read it first.
+
+**The first step** says what the tour answers, using the aspects the reader chose. **The last step** says what to remember, and what is still open: what is not tested, not handled, or for them to decide.
+
+Each step:
+
+- Answers one question, and says the answer first. What the code does, then why it matters here. Do not narrate syntax.
+- Uses one concrete case, with real values where you can: "order 42, 30 €, the gateway times out", not "an error occurs".
+- Has a title that tells the story on its own: "One timeout used to lose the payment", not "pay.ts changes".
+- Stays under about 100 words. It sits between lines of code.
+- Explains a term the first time it appears.
+- Is `"optional": true` if it is background this reader may already have. The rest must still make sense without it.
+
+**Tell apart what you know and what you think.** The code shows what happens. It rarely shows why. Give a reason only with a source: a commit, a document, a comment, what the user said, or your own decision in this conversation. Otherwise say "probably". Say that something was tested only if you saw it run. Show weak spots as plainly as strong ones.
+
+**Visuals.** Start without one. Add one only when it shows something that code and a short text cannot:
 
 | What the reader must grasp | Visual |
 |---|---|
 | Logic in one place | None, just the code or a diff |
 | Which parts exist, who talks to whom | `map` |
 | Order of calls, timing, failure, concurrency | `sequence` |
-| Branches and decisions | `flow` |
+| Branches, decisions, a business process | `flow` |
 | Lifecycle or status | `states` |
 | Tables, types and how they relate | `data` |
 | A choice between options | A Markdown table in a step without `focus` |
 
-- Most tours need none, one or two. Set `level` to `medium` when you use them, and say why in `levelReason`.
-- For a redesign, draw one `map` of both versions and mark what changed. Show it with `view: "before"` while you explain the old design, and later with `"both"`. Parts keep their place, so the reader sees what moved.
-- Show the same map again beside the code as you walk a scenario, with `highlight` on the part you are in.
-- Draw 4 to 8 parts and leave out what the story does not need. Never invent a part or a call: check each against the code.
-- Link parts to their code with `code`, so the reader can open them.
+Most tours need none, one or two. Draw 4 to 8 parts, and check each part and line against the code. When you walk a scenario, show the same visual again and move `highlight` along.
 
-For each step:
+## 5. Check
 
-- Make one point. Say what the code does, then why it matters here. Do not narrate syntax.
-- Keep the body under about 100 words. It sits between lines of code.
-- Titles should tell the story on their own: "One timeout used to lose the payment", not "pay.ts changes".
-- Mark background that a seasoned developer on this project already has as `"optional": true`. The rest must still make sense without it.
-- Explain a term the first time it appears.
-- Give reasons only with a source: a commit, a document, a comment or what the user said. Otherwise say it is your reading ("probably because…").
-- Do not claim that something was tested unless you saw it run.
+Run the script beside this file from the project root, and fix every error until it prints `OK`:
 
-## Format
-
-```json
-{
-  "version": 1,
-  "title": "Retry payments when the gateway times out",
-  "level": "light",
-  "versions": { "before": "<full commit hash the change started from>" },
-  "chapters": [
-    {
-      "title": "Before",
-      "steps": [
-        {
-          "id": "lost-payment",
-          "title": "One timeout used to lose the payment",
-          "body": "`charge` called the gateway once. A timeout went **straight to the customer**, even if a second try would have worked.",
-          "focus": [
-            { "file": "src/pay.ts", "side": "before", "symbol": "charge", "text": "return await gateway.post(req)" },
-            { "file": "src/checkout.ts", "side": "before", "text": "await charge(order)", "note": "The only caller. It had no retry either." }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "The change",
-      "steps": [
-        {
-          "id": "retry",
-          "title": "Timeouts are now tried three times",
-          "body": "…",
-          "layout": { "type": "diff", "file": "src/pay.ts" },
-          "focus": [{ "file": "src/pay.ts", "symbol": "charge" }]
-        }
-      ]
-    }
-  ],
-  "minor": [{ "file": "package-lock.json", "reason": "Generated" }]
-}
+```
+node <this skill's folder>/cexplainer.mjs validate .cexplainer/<short-name>.tour.json
 ```
 
-**versions.** `before` is a full hash (`git rev-parse HEAD` for uncommitted work, `git merge-base main HEAD` for a branch). Leave `versions` out when you explain existing code and no change. `after` is the files on disk unless you give a commit.
+That proves that places exist, not that the explanation is right or good. So then read the tour from start to end as the reader, seeing only what it shows, and check:
 
-**focus.** Up to 6 places; the body appears at the first one. Never use line numbers. Name a place by:
+- Is each statement true of the code it points at? Open it and look.
+- Does every aspect the reader chose get a clear answer?
+- **Could the reader now predict what happens in a case the tour does not show?** Pick one and try. If not, the gap is still open.
+- Can any step go?
 
-| Fields | Selects |
-|---|---|
-| `text` | Exactly this code, copied from the file. May span lines; indentation does not matter |
-| `text` + `to` | From `text` through `to`, for a long block |
-| `symbol` | A whole declaration, such as `charge` or `Gateway.charge` |
-| `symbol` + `text` | `text` inside that declaration |
-| only `file` | Opens the file at the top |
+## 6. Hand over
 
-- `side` is `"after"` (default) or `"before"`.
-- If something matches more than once, quote more code, add `symbol`, or set `occurrence` (from 1).
-- `symbol` goes by the shape of the code and can miss unusual declarations. Use `text` then.
-- Prefer a few lines over a whole function.
-- Leave `focus` out for a full-page text step.
+Tell the reader the tour's name, that they can play it with "cexplainer: Start Tour", which of their questions it answers, and anything you could not answer. Offer to go deeper on any step. If they come back with a question, it shows where the gap was: change that step instead of adding one at the end.
 
-**layout.** Optional.
-
-- Default: one pane for each different file in `focus`, 3 at most. `{ "type": "code", "arrange": "rows" }` stacks them.
-- `{ "type": "diff", "file": "…" }` shows one file before and after. Add `beforeFile` if it was renamed. All of `focus` must be in that file.
-
-**visuals and visual.** Define diagrams once, by id, at the top of the file. Steps show them:
-
-```json
-"visuals": {
-  "payments": {
-    "type": "map",
-    "title": "How a payment travels",
-    "nodes": [
-      { "id": "checkout", "label": "checkout", "detail": "Turns an order into a receipt", "group": "Server", "code": { "file": "src/checkout.ts", "symbol": "checkout" } },
-      { "id": "queue", "label": "Retry queue", "shape": "store", "group": "Server", "change": "added" },
-      { "id": "gateway", "label": "Payment gateway", "shape": "external" }
-    ],
-    "edges": [
-      { "from": "checkout", "to": "gateway", "label": "calls and waits", "change": "removed" },
-      { "from": "checkout", "to": "queue", "label": "enqueues", "change": "added" },
-      { "from": "queue", "to": "gateway", "label": "retries", "change": "added" }
-    ]
-  },
-  "timeout": {
-    "type": "sequence",
-    "title": "When the gateway times out",
-    "participants": [{ "id": "charge", "label": "charge" }, { "id": "gateway", "label": "Payment gateway" }],
-    "events": [
-      { "kind": "group", "label": "Up to 3 times", "change": "added", "events": [
-        { "kind": "failed", "id": "attempt", "from": "charge", "to": "gateway", "label": "post(req) times out" }
-      ] },
-      { "kind": "note", "over": "charge", "label": "Only the last error is passed on" }
-    ]
-  }
-}
-```
-
-In a step: `"visual": { "id": "payments", "view": "before", "highlight": ["checkout"] }`
-
-- With `focus`, the visual opens beside the code, which then has room for 2 panes at most. Without `focus`, it sits under the text.
-- `view`: `before` hides what was added, `after` hides what was removed, `both` (default) shows and marks everything. For existing code, leave out `view` and every `change`.
-- `change`: `added`, `removed` or `changed`, on nodes, edges, fields, participants and events. Mark a part and its edges alike, or the before view shows loose parts.
-- `map`, `flow`, `states` and `data` share `nodes` and `edges`. Optional: `direction` (`down`, the default, suits the space beside code; `right`), `detail`, `group`, and `shape`: `box`, `store`, `external`, `person`, `decision`, `start`, `end`. An edge can be `dashed`.
-- `data` nodes list `fields`: `{ "name": "attempts", "type": "int", "change": "added" }`.
-- `sequence` events: `call`, `return`, `async` (does not wait), `failed` (never arrives or errors), `note`, and `group` for a loop or condition. Groups cannot hold groups. Give a message an `id` to highlight it.
-- `code` names a place like `focus` does. `side` is `before` for removed parts and `after` for others unless you set it. Links do not count as explaining a change.
-- Labels are plain text, not Markdown. Keep them to a few words.
-
-**minor.** Changed files you chose not to explain, with an honest reason. The reader sees this list, so never use it to hide something hard or risky. The check fails if a changed part is neither in some `focus` nor in a `minor` file. List unrelated local changes here too, saying that they are unrelated.
-
-**body and note** are Markdown: emphasis, lists, tables and code. No HTML or images.
+If they showed a lasting preference ("I always want to see the business flow first"), offer to note it in `.cexplainer/reader.md`, and write it only if they agree. Keep it short, in their words.

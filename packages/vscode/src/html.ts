@@ -205,7 +205,7 @@ li.minor { margin: 6px 0; line-height: 1.4; overflow-wrap: anywhere; }`;
     })
     .join("");
   const hasOptional = tour.chapters.some((c) => c.steps.some((s) => s.optional));
-  const minor = tour.minor.map((m) => `<li class="minor"><code>${escape(m.file)}</code><br><span class="muted">${escape(m.reason)}</span></li>`);
+  const minor = tour.minor.map((m) => `<li class="minor"><code>${escape(m.file)}</code>${m.symbol || m.text ? ` at <code>${escape((m.symbol ?? m.text)!.trim().split("\n")[0]!)}</code>` : ""}<br><span class="muted">${escape(m.reason)}</span></li>`);
   return documentHtml(
     style,
     `<h2>${escape(tour.title)}</h2>

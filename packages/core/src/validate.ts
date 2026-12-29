@@ -10,12 +10,16 @@ export interface Report {
 
 /** More boxes than this, and the reader starts searching instead of understanding. */
 const MANY_PARTS = 12;
+const MANY_WORDS = 130;
 
 interface Shown {
   file: string;
   side: Side;
   range?: Range;
 }
+
+/** A place listed in minor. Without a range, the whole file. */
+type SetAside = Shown & { name: string };
 
 /** Checks a tour against the real code: format, every place it points at, and changes it leaves out. */
 export async function validateTour(root: string, source: string): Promise<Report> {
@@ -47,6 +51,9 @@ export async function validateTour(root: string, source: string): Promise<Report
         else if (old === now) errors.push(`${step.id}: ${file} is the same before and after, so its diff is empty`);
         shown.push({ file, side: "after" }, { file: beforeFile, side: "before" });
       }
+      const words = step.body.split(/\s+/).length;
+      if (step.focus.length && words > MANY_WORDS)
+        warnings.push(`${step.id}: ${words} words between lines of code is a lot. Make one point`);
       for (const focus of step.focus) {
         const text = await read(focus.side, focus.file);
         if (text === undefined) {
@@ -77,29 +84,47 @@ export async function validateTour(root: string, source: string): Promise<Report
         else if (found.error !== undefined) errors.push(`${where}: ${found.error} in ${part.code.file} (${side})`);
       }
     }
-    if (before) errors.push(...unexplained(tour, await changedFiles(root, before, after), shown));
+    if (before) {
+      const setAside: SetAside[] = [];
+      for (const m of tour.minor) {
+        if (!m.text && !m.symbol) {
+          setAside.push({ file: m.file, side: "after", name: m.file });
+          continue;
+        }
+        const text = await read(m.side, m.file);
+        const found = text === undefined ? undefined : locate(text, m);
+        if (!found) errors.push(`minor: ${m.file} does not exist ${m.side} the change`);
+        else if (found.error !== undefined) errors.push(`minor: ${found.error} in ${m.file} (${m.side})`);
+        else setAside.push({ file: m.file, side: m.side, range: found.range, name: `${m.file} line ${found.range.startLine + 1} (${m.side})` });
+      }
+      errors.push(...unexplained(await changedFiles(root, before, after), shown, setAside));
+    }
   } catch (e) {
     errors.push((e as Error).message.trim());
   }
   return { tour, errors, warnings };
 }
 
-function unexplained(tour: Tour, changes: ChangedFile[], shown: Shown[]): string[] {
-  const minor = new Set(tour.minor.map((m) => m.file));
+function unexplained(changes: ChangedFile[], shown: Shown[], setAside: SetAside[]): string[] {
   const problems: string[] = [];
+  const used = new Set<SetAside>();
   for (const change of changes) {
-    if (minor.delete(change.file)) continue;
-    const here = shown.filter((s) => s.file === (s.side === "before" ? change.beforeFile : change.file));
-    if (change.hunks.length === 0) {
-      if (here.length === 0) problems.push(`Not explained: ${change.file} (renamed, binary or mode change)`);
-      continue;
+    const isHere = (s: Shown) => s.file === (s.side === "before" ? change.beforeFile : change.file);
+    const wholeFile = setAside.find((m) => m.file === change.file && !m.range);
+    if (wholeFile) used.add(wholeFile);
+    if (change.hunks.length === 0 && !wholeFile && !shown.some(isHere))
+      problems.push(`Not explained: ${change.file} (renamed, binary or mode change)`);
+    for (const hunk of change.hunks) {
+      const covering = (s: Shown) => isHere(s) && s.range && covers(s.side, s.range, hunk);
+      const places = setAside.filter(covering);
+      places.forEach((m) => used.add(m));
+      if (!wholeFile && !places.length && !shown.some(covering)) problems.push(`Not explained: ${change.file} ${describeHunk(hunk)}`);
     }
-    for (const hunk of change.hunks)
-      if (!here.some((s) => s.range && covers(s.side, s.range, hunk)))
-        problems.push(`Not explained: ${change.file} ${describeHunk(hunk)}`);
   }
-  for (const file of minor) problems.push(`minor: ${file} has no changes`);
-  return problems.map((p) => (p.startsWith("Not") ? `${p}. Focus a step on it, or list the file in minor` : p));
+  return [
+    ...problems.map((p) => `${p}. Focus a step on it if the reader needs it, else list it in minor with the reason`),
+    ...setAside.filter((m) => !used.has(m)).map((m) => `minor: nothing changed at ${m.name}`),
+  ];
 }
 
 function covers(side: Side, range: Range, hunk: Hunk): boolean {

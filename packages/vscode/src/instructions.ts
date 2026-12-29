@@ -4,7 +4,7 @@ const AGENTS = [
   { label: "Claude Code", folder: ".claude/skills/explain-changes" },
   { label: "Codex", folder: ".agents/skills/explain-changes" },
 ];
-const FILES = ["SKILL.md", "cexplainer.mjs"];
+const FILES = ["SKILL.md", "aspects.md", "format.md", "cexplainer.mjs"];
 
 /** Copies the skill and the validator it runs into the project. */
 export async function installInstructions(extension: vscode.Uri): Promise<void> {

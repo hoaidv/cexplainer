@@ -147,9 +147,14 @@ function makeTour(strict: boolean) {
     visuals: z.record(id, visual).default({}).describe("Diagrams by id. Several steps can show the same one."),
     chapters: z.array(object({ title: nonBlank, steps: z.array(step).min(1) })).min(1),
     minor: z
-      .array(object({ file, reason: nonBlank }))
+      .array(
+        object({ ...place, side: z.enum(["before", "after"]).default("after"), reason: nonBlank }).refine(
+          (m) => !m.to || m.text,
+          "to needs text",
+        ),
+      )
       .default([])
-      .describe("Changed files the tour deliberately does not explain, and why."),
+      .describe("Changes the tour deliberately does not explain, and why. A whole file, or one place in it."),
   }).superRefine((tour, ctx) => {
     for (const [name, v] of Object.entries(tour.visuals))
       for (const { path, message } of visualProblems(v)) ctx.addIssue({ code: "custom", path: ["visuals", name, ...path], message });

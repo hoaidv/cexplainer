@@ -15,6 +15,6 @@ await build({
 // The agent instructions travel with the plugin, together with the validator they call.
 const cli = "../core/dist/cli.js";
 mkdirSync("dist/skill", { recursive: true });
-copyFileSync("../../skills/explain-changes/SKILL.md", "dist/skill/SKILL.md");
+for (const file of ["SKILL.md", "aspects.md", "format.md"]) copyFileSync(`../../skills/explain-changes/${file}`, `dist/skill/${file}`);
 copyFileSync(cli, "dist/skill/cexplainer.mjs");
 writeFileSync("dist/tour.schema.json", execFileSync(process.execPath, [cli, "schema"]));

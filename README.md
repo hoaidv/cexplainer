@@ -26,7 +26,10 @@ For your own project, open it and:
 
 1. Run **cexplainer: Install Agent Instructions in This Project…** from the Command Palette and choose Claude Code, Codex or both.
 2. Ask your agent: *"Explain these changes as a tour."*
-3. When the tour is ready, choose **Start Tour** in the notification.
+3. The agent studies the change, suggests what is worth explaining and asks what you care about. Answer, or say "go" to accept its suggestions.
+4. When the tour is ready, choose **Start Tour** in the notification.
+
+You can also ask for something specific: *"Show me the business flow"*, *"Walk one request through all layers"*, *"Why did it fail and what fixes it?"* If you always care about the same things, write them in `.cexplainer/reader.md`. The agent reads it before it asks.
 
 | Action | Shortcut |
 |---|---|
@@ -55,7 +58,7 @@ One visual can cover both versions of the system. The tour shows it as it was be
 |---|---|
 | `packages/core` | The tour format, the code that finds places in files, Git access, the validator and the drawing of visuals. No editor code |
 | `packages/vscode` | The VS Code plugin |
-| `skills/explain-changes` | The agent's instructions, including [the format](skills/explain-changes/SKILL.md#format) |
+| `skills/explain-changes` | The agent's instructions, with [the aspects and structures](skills/explain-changes/aspects.md) it can choose from and [the format](skills/explain-changes/format.md) |
 
 Tours live in `.cexplainer/*.tour.json` and can be committed or ignored, as you prefer. They name code by quoting it, not by line number, and the validator checks that every place exists and that no change is left out unmentioned. If code changes after a tour was written, the affected step says so instead of pointing at the wrong place.
 
