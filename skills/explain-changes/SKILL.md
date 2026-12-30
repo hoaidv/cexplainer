@@ -20,6 +20,7 @@ Read `.cexplainer/reader.md` if it exists: it holds what this reader usually car
 Read the whole change (`git diff <base>`, plus untracked files) and the code around it: callers, tests, and what it touches outside the code. For a question about existing code, read what it involves. While you read, collect:
 
 - **What it does for the business or the user**, not only for the code.
+- **How it works**: where it starts, the path it takes, the parts and boundaries it crosses. And the idea behind it, if there is one: what makes it work, said without a single name from the code.
 - **Surprises**: where the code does something its name, or common sense, would not suggest.
 - **Risks**: what could go wrong in production, including what the change makes *newly* possible. Repeated actions, partial failure, concurrency, old data, security, cost.
 - **Choices**: what was decided, and what else was possible.
@@ -32,15 +33,23 @@ If you wrote the change, read it as a critic would. You are a witness here, not 
 Send one short message **before writing anything**. The reader often cannot name what they are missing, so do not just ask what they want: show them what is there to ask about.
 
 1. **What I see.** The change in one or two sentences, in terms of what it is for. This lets them correct you early.
-2. **What seems worth explaining.** 3 to 5 aspects, each written as a question about *this* change that a careful reviewer would ask, with a few words on why it matters. Mark the ones you recommend. Include at least one risk or surprise you found, even if it is unflattering. [aspects.md](aspects.md) lists aspects and structures to draw from.
+2. **What seems worth explaining**, in two groups, numbered through. Draw from [aspects.md](aspects.md) and from what you found yourself.
+   - **To understand it**: 2 or 3 *views*, such as the business flow, the overview flow through the code, the principle that makes it work, or the architecture.
+   - **To judge it**: 2 or 3 *concerns*, such as a risk, a surprise or a hole. Include at least one that is unflattering, if you found one.
+
+   Write each as the name of the view or concern, then a question about *this* code, with a few words on why it matters. Mark the ones you recommend for this reader's purpose. Even someone who only has to approve needs one view, since nobody can judge what they do not understand.
+
+   End with one line, "I can also show: …", that names the other views this code could fill. Readers choose better when they see what there is.
 3. **At most three questions**, only where the answer would change the tour. Offer choices, with your default first:
    - *Purpose*: deciding whether to approve, taking over the code, learning the system, or explaining it to others?
    - *Starting point*: how well do you know this area?
    - *Shape*: the structure you propose, by name, and the one real alternative if there is one.
 
-"Is there a risk that a customer pays twice, now that failed calls are sent again?" is an aspect. "Error handling" is not: it could be said about any change.
+"*Principle flow*: how do two phones end up with the same list, when both changed it offline?" is worth offering. So is "*Side effects*: can a customer pay twice, now that failed calls are sent again?" But "Architecture overview" and "Error handling" are not: they could be said about any code.
 
-Use your tool for asking the user questions if you have one, with several choices allowed for the aspects. Otherwise ask in plain text, numbered, and say that "go" accepts your suggestions. Then **stop and wait for the answer.**
+Leave out a group rather than fill it. A renamed function has no architecture to show.
+
+Use your tool for asking the user questions if you have one: one question for the views and one for the concerns, with several choices allowed in each. Otherwise ask in plain text, numbered, and say that "go" accepts your suggestions. Then **stop and wait for the answer.**
 
 - Do not ask what the request, the conversation or `reader.md` already answers. If they named their aspects, confirm by using them, and add only what they may have missed.
 - For a very small change, make it one or two sentences: what you would show, and the one thing you would ask.
@@ -55,7 +64,9 @@ Write down for yourself, and do not put in the tour:
 - **Needed**: what they must believe to do what they came for. One to three sentences.
 - **Path**: the questions that lead from one to the other, in the order they come up. Each becomes a step. The answer to one should raise the next.
 
-Choose a structure from [aspects.md](aspects.md). Then cut: remove every step without which the reader would still get there. What is left out goes to `minor` with an honest reason. Never lengthen a step or add a note only to mention a change.
+Choose a structure from [aspects.md](aspects.md). If the reader chose several views, go from wide to deep. If they chose a deep one alone, such as the principle flow, and do not know the code, begin with one short step that shows the way there.
+
+Then cut: remove every step without which the reader would still get there. What is left out goes to `minor` with an honest reason. Never lengthen a step or add a note only to mention a change.
 
 ## 4. Write
 
@@ -86,7 +97,7 @@ Each step:
 | Tables, types and how they relate | `data` |
 | A choice between options | A Markdown table in a step without `focus` |
 
-Most tours need none, one or two. Draw 4 to 8 parts, and check each part and line against the code. When you walk a scenario, show the same visual again and move `highlight` along.
+Most tours need none, one or two. Draw 4 to 8 parts, and check each part and line against the code. Beside a visual, open one code file, so that both stay wide enough to read. Open a second only to compare the two. When you walk a scenario, show the same visual again and move `highlight` along.
 
 ## 5. Check
 

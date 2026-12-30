@@ -1,17 +1,32 @@
 # Aspects and structures
 
-**Aspects** are what to explain. **Structures** are how to order it. Pick a few aspects that matter for this change and this reader, and one structure to carry them. These lists are a reminder of where to look, not a menu to paste to the reader: turn an aspect into a question about their change first.
+**Aspects** are what to explain. There are two kinds: **views** help the reader understand how it works, and **concerns** help them judge what could go wrong. **Structures** are how to order it.
 
-## Aspects
+These lists remind you where to look. They are not a menu to paste to the reader. Take only what this code gives you something to say about, add what you found that no list has, and turn each into a question about *this* code.
 
-| Aspect | The reader wonders | Look at |
+## Views: how does it work?
+
+From wide to deep:
+
+| View | The reader wonders | Show |
 |---|---|---|
-| **Business flow** | What does this mean for a customer, an order, money? Which rule changed? | Follow one real case from its trigger to its outcome. Use business words, then show where each lives in code |
-| **Technical slice** | How does one request travel through every layer? | One path from entry point to storage and back. Ignore everything beside it |
-| **Architecture** | Which parts exist, who owns what, did a boundary move? | Dependencies, direction of calls, new parts |
+| **High-level architecture** | Which parts exist, who owns what, did a boundary move? | What runs or is owned separately, and who depends on whom |
+| **Integration** | What crosses the boundary to another system or team? | Each crossing: who starts it, what is sent, in which format, who trusts whom, what happens when the other side fails |
+| **Business flow** | What happens to a customer, an order, money? Which rule changed? | One real case from its trigger to its outcome, in business words, then where each part lives in code |
+| **Overview flow** | Where does it start, and what does it go through? | The entry point, then the classes, branches and calls of one path, through every layer and back |
+| **Principle flow** | What idea makes it work, and where does each essential step live? | The few steps the idea cannot do without, whatever the calls between them |
+| **Low-level architecture** | How is this one part built inside? | Its classes and interfaces, who creates and holds whom, the pattern, where one would extend it |
+| **Data and states** | What is stored, who changes it, what may follow what? | Records and how they relate, a lifecycle and its allowed moves |
+
+**Overview flow or principle flow?** The overview flow follows the calls: "Sync sends the changes, then merges the answer." The principle flow follows the idea: "Every change has its own id and time, so any order of merging gives the same list." Someone can know every call and still miss the idea. Look for a principle flow wherever the code does something clever or careful: cryptography, login and tokens, caching, synchronization, consistency, scheduling, a protocol, an algorithm. Plain create, read, update and delete code has none.
+
+## Concerns: what could go wrong?
+
+| Concern | The reader wonders | Look at |
+|---|---|---|
 | **Failure** | What broke, or could break, and what happens then? | Timeouts, retries, partial success, what the user sees, how it recovers |
 | **Side effects** | Can this happen twice, or halfway? | Payments, emails, writes, messages. Repeating, order, transactions |
-| **State and data** | What is stored, who changes it, what about old records? | Schema, migrations, defaults, caches, lifecycles |
+| **Old data** | What about records and users from before? | Migrations, defaults, caches, lost or replaced keys |
 | **Contract** | Who depends on this, and will they notice? | Public functions, APIs, events, config, error types. Search for callers |
 | **Concurrency** | What if two run at once? | Shared state, locks, races, order of events |
 | **Security and privacy** | Who can reach this, with what input? | Checks, trust boundaries, secrets, personal data in logs |
@@ -23,12 +38,16 @@
 
 When an agent wrote the change, always look at the last one. The reader asked for something and got something: show where the two differ.
 
-By purpose, a good first guess:
+## By purpose
 
-- **Approving**: side effects, failure, contract, proof, agent's work. What would make them say no?
-- **Taking over**: architecture, technical slice, state and data, operation. Where will they get stuck?
-- **Learning**: business flow, architecture, then one slice.
-- **Explaining to others**: business flow, choice.
+A good first guess at what to recommend:
+
+| Purpose | Views | Concerns |
+|---|---|---|
+| **Approving** | The one view without which the risks make no sense | Most of the weight: side effects, failure, contract, proof, agent's work. What would make them say no? |
+| **Taking over** | High-level architecture, overview flow, principle flow, then low-level where they will work | Operation, and where they will get stuck |
+| **Learning** | Business flow, high-level architecture, then one overview flow | Only what surprises |
+| **Explaining to others** | Business flow, principle flow | Choice |
 
 ## Structures
 
@@ -44,12 +63,17 @@ By purpose, a good first guess:
 1. Who wants what. 2. The steps in business words, as a `flow`. 3. Walk one case, showing the code behind each step. 4. The exceptions. 5. Which rule the change alters, and for whom.
 *Weak when* the change has no effect outside the code. Do not invent one.
 
-**Technical slice.** For seeing how the layers really work together.
-1. The entry point. 2. Each layer in turn: what it receives, what it adds, what it passes on. 3. The bottom: storage or an outside service. 4. The way back, errors included. A `sequence` with a moving `highlight` fits well.
-*Weak when* one slice is not typical. Say what others do differently.
+**Overview flow.** For seeing the path before its details. Also called a technical slice.
+1. The entry point, and what triggers it. 2. Each stop in turn: what it receives, decides and passes on. 3. The branches, and which one this case takes. 4. The bottom: storage or an outside service. 5. The way back, errors included. A `sequence` with a moving `highlight` fits well.
+*Weak when* one path is not typical. Say what others do differently.
 
-**Zoom (the C4 model).** For a system or a large redesign.
-1. *Context*: the system as one box, its users and the systems around it. 2. *Containers*: what runs separately, such as an app, a service or a database. 3. *Components*: the parts inside the one that matters. 4. *Code*: the few places that carry the idea.
+**Principle flow.** For the idea behind the code.
+1. The problem in one sentence, and why the obvious solution fails: "Sending the whole list would erase what the other phone changed." 2. The idea in two or three sentences, without names from the code. 3. The essential steps, in the order in which they matter. For each: what happens and why the idea needs it, who holds what afterwards, where it lives, how it is built, and what would break without it. "How it is built" names the real thing: the algorithm, library, format or data structure, the setting that matters, and what that choice gives. "A heap ordered by due time, so the next job is always on top" says it. "It keeps the jobs in order" does not. 4. The whole once more, in one picture. 5. What the idea does not protect against.
+Skip the calls, checks and conversions between the steps, however much code they take. A `sequence` of who holds and sends what fits well: name what travels ("the changes since Monday"), not the method. The reader must already know the places, so begin with one short overview step if they do not. *Weak when* you cannot say the idea without naming a class. Then it is an overview flow.
+
+**Zoom (the C4 model).** For the architecture views: high-level, integration and low-level.
+1. *Context*: the system as one box, its users and the systems around it. 2. *Containers*: what runs separately, such as an app, a service or a database. 3. *Components*: the parts inside the one that matters. 4. *Code*: how that part is built.
+Levels 1 and 2 are the high-level architecture, and the lines between them are the integration. Levels 3 and 4 are the low-level architecture.
 One `map` for each level you need, each opening one box of the one above. Never mix levels in one map. Skip levels the reader knows, and go down only one branch. *Weak when* the change sits in one place: start there.
 
 **Decision.** When the real question is "why this way?"
@@ -60,4 +84,6 @@ One `map` for each level you need, each opening one box of the one above. Never 
 1. What was asked, and what was done. 2. The riskiest part first, then the next: what could go wrong, what prevents it, and what does not. 3. What was changed beyond the request. 4. What is tested, and what is not. 5. What is left for the reader to decide.
 *Weak for* learning a system: it shows edges, not the middle.
 
-Structures combine by nesting, not by listing. Before → After can hold a technical slice as its scenario. One must lead.
+**Several views in one tour** go from wide to deep: architecture, business flow, overview flow, principle flow, low-level architecture. Keep the same case and the same names all the way, so that each view adds to the one before. Concerns come after the view that makes them clear.
+
+Structures combine by nesting, not by listing. Before → After can hold an overview flow as its scenario. One must lead.

@@ -16,13 +16,15 @@ The goal is to close *your* gap: the distance between what you believe about the
 
 ## It asks before it explains
 
-You often cannot name what you are missing. So the agent studies the change first, tells you what it sees, and suggests what is worth explaining. You pick.
+You often cannot name what you are missing. So the agent studies the code first, tells you what it sees, and suggests two kinds of things: **views** to understand how it works, and **concerns** to judge what could go wrong. You pick.
 
-![The agent warns about a possible double payment, suggests five aspects and asks two questions. The reader answers in one line](docs/images/ask.png)
+![The agent explains what it sees in a license feature, warns about a bug, and suggests two views and three concerns. The reader picks three](docs/images/ask.png)
+
+Views go from wide to deep: architecture, integration, business flow, the **overview flow** through the code, and the **principle flow**, which shows the idea that makes it work and where each essential step lives.
 
 ## It shows, beside the code
 
-In this example, a new retry makes payments more reliable. It also makes it possible to pay twice, which the diff alone does not tell you.
+In the payment example from above, a new retry makes payments more reliable. It also makes it possible to pay twice, which the diff alone does not tell you.
 
 ![A tour step: the request that is sent twice, its explanation, and a sequence diagram of the double payment](docs/images/tour-step.png)
 
@@ -43,7 +45,7 @@ In this example, a new retry makes payments more reliable. It also makes it poss
 
 You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
 
-1. **Download** [cexplainer-0.4.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.4.0.vsix).
+1. **Download** [cexplainer-0.5.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.5.0.vsix).
 2. **Install the plugin.** In VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and choose the file.
 3. **Teach your agent.** Open your project, run **cexplainer: Install Agent Instructions in This Project…** and tick the agents you use.
 4. **Ask.** Start a new agent session in that project and say *"Explain these changes as a tour."*
@@ -55,6 +57,7 @@ When the tour is written, choose **Start Tour** in VS Code. Move with `Ctrl+Alt+
 - *"I need to approve this branch. What should worry me?"*
 - *"Show me the business flow of a refund."*
 - *"Walk one request through all the layers."*
+- *"Show me the principle flow of the license: how does the device get the key?"*
 - *"Why did this fail, and what fixes it?"*
 - *"Explain the architecture of this service with C4."*
 

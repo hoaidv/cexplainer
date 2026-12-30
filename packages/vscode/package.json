@@ -2,7 +2,7 @@
   "name": "cexplainer-vscode",
   "displayName": "cexplainer",
   "description": "Guided tours of your code and changes, written by your coding agent",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "hoaidv",
   "private": true,
   "repository": {

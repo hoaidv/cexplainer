@@ -187,7 +187,7 @@ ol, ul { list-style: none; margin: 0; padding: 0; }
 .row[aria-current] { color: var(--vscode-list-activeSelectionForeground); background: var(--vscode-list-activeSelectionBackground); }
 .number { min-width: 1.4em; text-align: right; opacity: .7; font-variant-numeric: tabular-nums; }
 .wide { width: 100%; margin-top: 8px; }
-.link { border: 0; padding: 2px 0; margin-top: 6px; color: var(--vscode-textLink-foreground); background: none; }
+.link { border: 0; padding: 2px 0; text-align: left; margin-top: 6px; color: var(--vscode-textLink-foreground); background: none; }
 .link:hover { background: none; text-decoration: underline; }
 .badge { font-size: .85em; padding: 1px 6px; border-radius: 8px; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
 .tour { display: block; padding: 8px; margin-top: 2px; }

@@ -31,7 +31,7 @@ An agent knows the code but not the reader, and it cannot see the reader frown. 
 
 ## Principles
 
-1. **Ask before explaining.** The agent studies first, suggests concerns specific to this change, and asks what matters. Readers often cannot name what they are missing, so it shows them what there is to ask.
+1. **Ask before explaining.** The agent studies first. Then it suggests views to understand this code and concerns to judge it, and asks what matters. Readers often cannot name what they are missing, so it shows them what there is to ask.
 2. **Start from before.** A change makes sense only against what was there. "Before" can be a whole design across many files, not just the old lines.
 3. **Tell a story, not a file list.** Steps follow ideas, in the order questions come up.
 4. **Explain beside the code.** Every claim points at the code it is about, so the reader can check it.
@@ -43,7 +43,7 @@ An agent knows the code but not the reader, and it cannot see the reader frown. 
 
 ## What it does today
 
-Version 0.4.0, for VS Code.
+Version 0.5.0, for VS Code.
 
 | Area | Included |
 |---|---|
@@ -51,7 +51,7 @@ Version 0.4.0, for VS Code.
 | **Several tours** | A list with your progress. Each tour continues where you stopped |
 | **Showing code** | Files, up to 3 panes in columns or rows, diffs, old versions from Git, highlighted lines, blocks, symbols or text |
 | **Visuals** | Maps, sequences, flows, states and data. One visual can show the system before and after. Parts link to their code |
-| **Explaining** | A skill with 14 aspects, 7 structures, and questions before writing |
+| **Explaining** | A skill that suggests 7 views and 11 concerns, has 8 structures, and asks before writing |
 | **Checking** | A validator that finds places that do not exist and changes that are not mentioned. Tours are marked when the code has moved on |
 | **Agents** | Claude Code and Codex |
 

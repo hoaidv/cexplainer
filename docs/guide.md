@@ -8,7 +8,7 @@
 
 You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
 
-1. Download [cexplainer-0.4.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.4.0.vsix).
+1. Download [cexplainer-0.5.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.5.0.vsix).
 2. In VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and choose the file.
 
 ## Set up a project
@@ -38,6 +38,24 @@ Say what you want in your own words, or type `/explain-changes` in Claude Code.
 - *"Explain the architecture of this service with C4."*
 
 The agent studies the code, then tells you what it sees, suggests what is worth explaining and asks up to three questions. Pick what matters to you, or say **go** to accept its suggestions. A good answer is short: *"2 and 4. I have to approve it. I know the code roughly. Start with the business flow."*
+
+### Views and concerns
+
+It suggests two kinds of things. **Views** help you understand how the code works:
+
+| View | What you see |
+|---|---|
+| **High-level architecture** | The parts, who owns what, and who depends on whom |
+| **Integration** | What crosses the boundary to another system, and who trusts whom |
+| **Business flow** | What happens to a customer or an order, in business words |
+| **Overview flow** | The path through the code: entry point, classes, branches, calls |
+| **Principle flow** | The idea that makes it work: each essential step, where it lives, how it is built, and what would break without it |
+| **Low-level architecture** | How one part is built inside |
+| **Data and states** | What is stored, and which status may follow which |
+
+**Concerns** help you judge it: failure, side effects, old data, contracts, concurrency, security, cost, operation, tests, choices, and what an agent did beyond your request.
+
+The agent offers only what fits your code, each as a question about it, and names the other views it could show. You can ask for any of them by name: *"Show me the principle flow of the license, after a short overview."* If you choose several views, the tour goes from wide to deep.
 
 ### Tell it what you always care about
 
