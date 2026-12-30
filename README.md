@@ -1,4 +1,9 @@
-# cexplainer
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.png">
+    <img src="docs/logo/logo-light.png" alt="cexplainer" width="354">
+  </picture>
+</h1>
 
 **Your coding agent finds out what you are missing in the code, then shows you, step by step, in your editor.**
 
@@ -62,8 +67,6 @@ When the tour is written, choose **Start Tour** in VS Code. Move with `Ctrl+Alt+
 - *"Explain the architecture of this service with C4."*
 
 Something missing or unclear? Tell your agent. It changes the tour, and the tour updates while you read.
-
-**Want to see one first?** Install the plugin, clone this repository, open it in VS Code and run **cexplainer: Start Tour…**. The tour explains how cexplainer learned to draw.
 
 ## Learn more
 
