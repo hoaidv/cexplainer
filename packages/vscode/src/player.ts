@@ -1,14 +1,16 @@
 import * as vscode from "vscode";
-import { compareStamp, readAt, stampOf, type Step, type Tour } from "../../core/src/index.js";
+import { compareStamp, partsOf, readAt, stampOf, type Step, type Tour } from "../../core/src/index.js";
 import type { BookState } from "./html.js";
 import { readTour, shownSteps, type Bookmarks } from "./library.js";
-import { Stage } from "./stage.js";
+import { Stage, type Scene } from "./stage.js";
 
 interface Playing {
   uri: vscode.Uri;
   root: vscode.Uri;
   tour: Tour;
   current: Step;
+  /** How far the reader is inside the step's frame, from 1. 0 is before its first part. */
+  part: number;
   essentials: boolean;
   stage: Stage;
 }
@@ -33,7 +35,7 @@ export class Player implements vscode.Disposable {
   get state(): BookState | undefined {
     if (!this.playing) return undefined;
     const { tour, current, essentials } = this.playing;
-    return { tour, current, essentials, steps: this.steps() };
+    return { tour, current, essentials, steps: this.steps(), ...this.ends() };
   }
 
   /** Starts a tour where the reader left it, or from the top once they have finished it. */
@@ -46,7 +48,8 @@ export class Player implements vscode.Disposable {
     const { step, finished, essentials = false } = this.bookmarks.get(uri) ?? {};
     const steps = tour.chapters.flatMap((c) => c.steps);
     const current = (!finished && steps.find((s) => s.id === step)) || steps[0]!;
-    this.playing = { uri, root, tour, current, essentials, stage: new Stage() };
+    const stage = new Stage((part, inCode) => this.light(part, inCode));
+    this.playing = { uri, root, tour, current, part: 0, essentials, stage };
     await this.show();
   }
 
@@ -62,22 +65,58 @@ export class Player implements vscode.Disposable {
     if (!tour || this.playing !== playing) return;
     const steps = tour.chapters.flatMap((c) => c.steps);
     playing.tour = tour;
-    playing.current = steps.find((s) => s.id === playing.current.id) ?? steps[0]!;
+    const same = steps.find((s) => s.id === playing.current.id);
+    playing.current = same ?? steps[0]!;
+    playing.part = same ? Math.min(playing.part, partsOf(same).length) : 0;
     await this.show();
   }
 
   async move(by: 1 | -1): Promise<void> {
     if (!this.playing) return;
+    const { current, part } = this.playing;
+    if (part + by >= 0 && part + by <= this.parts()) return this.light(part + by);
     const steps = this.steps();
-    const next = steps[steps.indexOf(this.playing.current) + by];
-    if (next) await this.goTo(next.id);
+    const next = steps[steps.indexOf(current) + by];
+    // Going back undoes going forward, so it arrives at the last part.
+    if (next) await this.goTo(next.id, by < 0 ? partsOf(next).length : 0);
   }
 
-  async goTo(id: string): Promise<void> {
+  async goTo(id: string, part = 0): Promise<void> {
     const step = this.steps().find((s) => s.id === id);
     if (!this.playing || !step) return;
     this.playing.current = step;
+    this.playing.part = part;
     await this.show();
+  }
+
+  /** Lights another part of the current step. */
+  private async light(part: number, byPointing = false): Promise<void> {
+    if (!this.playing || part < 0 || part > this.parts()) return;
+    this.playing.part = part;
+    if (this.playing.stage.move(this.scene(this.playing, false), byPointing)) this.announce();
+    else await this.show();
+  }
+
+  private scene({ root, tour, current, part }: Playing, changed: boolean): Scene {
+    const steps = this.steps();
+    const { hasPrevious, hasNext } = this.ends();
+    const position = `${steps.indexOf(current) + 1}/${steps.length}`;
+    return { root, tour, step: current, part, position, first: !hasPrevious, last: !hasNext, changed };
+  }
+
+  /** How many parts the current step has to walk through. */
+  private parts(): number {
+    if (!this.playing) return 0;
+    const { stage, current } = this.playing;
+    return stage.isBroken(current) ? 0 : partsOf(current).length;
+  }
+
+  private ends(): { hasPrevious: boolean; hasNext: boolean } {
+    if (!this.playing) return { hasPrevious: false, hasNext: false };
+    const { current, part } = this.playing;
+    const steps = this.steps();
+    const at = steps.indexOf(current);
+    return { hasPrevious: at > 0 || part > 0, hasNext: at < steps.length - 1 || part < this.parts() };
   }
 
   async toggleEssentials(): Promise<void> {
@@ -88,17 +127,19 @@ export class Player implements vscode.Disposable {
 
   async show(): Promise<void> {
     if (!this.playing) return;
-    const { uri, root, tour, current, essentials, stage } = this.playing;
-    const steps = this.steps();
-    const at = steps.indexOf(current);
-    const position = `${at + 1}/${steps.length}`;
-    const last = at === steps.length - 1;
+    const { playing } = this;
+    const { uri, root, tour, current, essentials, stage } = playing;
     const turn = ++this.turn;
-    void this.bookmarks.set(uri, { step: current.id, finished: last, essentials });
+    void this.bookmarks.set(uri, { step: current.id, finished: this.steps().at(-1) === current, essentials });
     this.announce();
     const changed = await hasChanged(root, tour, current);
     if (turn !== this.turn) return;
-    await stage.show({ root, tour, step: current, position, first: at === 0, last, changed }, () => turn === this.turn);
+    // Built last, since the reader may have picked another part while the code was compared.
+    await stage.show(this.scene(playing, changed), () => turn === this.turn);
+    if (turn !== this.turn || !stage.isBroken(current)) return;
+    playing.part = 0;
+    stage.relocate(this.scene(playing, changed));
+    this.announce();
   }
 
   async stop(): Promise<void> {
@@ -118,16 +159,11 @@ export class Player implements vscode.Disposable {
 
   private announce(): void {
     const { state } = this;
-    const at = state ? state.steps.indexOf(state.current) : -1;
-    const context = {
-      playing: !!state,
-      hasPrevious: at > 0,
-      hasNext: !!state && at < state.steps.length - 1,
-    };
+    const context = { playing: !!state, ...this.ends() };
     for (const [key, value] of Object.entries(context))
       void vscode.commands.executeCommand("setContext", `cexplainer.${key}`, value);
     if (state) {
-      this.status.text = `$(book) Tour ${at + 1}/${state.steps.length}`;
+      this.status.text = `$(book) Tour ${state.steps.indexOf(state.current) + 1}/${state.steps.length}`;
       this.status.show();
     } else {
       this.status.hide();

@@ -1,12 +1,14 @@
 import * as vscode from "vscode";
-import { carryLine, linkSide, locate, type Focus, type Step, type Tour } from "../../core/src/index.js";
+import { carryLine, dimmed, linkSide, locate, partAt, partsOf, scrollFor, type Focus, type Range, type Span, type Step, type Tour } from "../../core/src/index.js";
 import { diffUri, sideExists, sideUri } from "./documents.js";
-import { CHANGED, pageHtml, type PageMessage } from "./html.js";
+import { CHANGED, pageHtml, placeOf, type PageMessage } from "./html.js";
 
 export interface Scene {
   root: vscode.Uri;
   tour: Tour;
   step: Step;
+  /** The part of the step's frame that is lit, from 1. 0 lights the whole frame. */
+  part: number;
   /** For example "3/12". */
   position: string;
   first: boolean;
@@ -19,6 +21,13 @@ interface Place {
   uri: vscode.Uri;
   range: vscode.Range;
   focus: Focus;
+}
+
+/** The block that stands still while its parts light up, and where those parts are. */
+interface Frame {
+  uri: vscode.Uri;
+  range: vscode.Range;
+  parts: vscode.Range[];
 }
 
 /** Where an explanation opens, and what it says. The first of a step is the main one. */
@@ -49,9 +58,24 @@ export class Stage implements vscode.Disposable {
     backgroundColor: new vscode.ThemeColor("editor.findMatchHighlightBackground"),
     borderRadius: "2px",
   });
-  private readonly visible = vscode.window.onDidChangeVisibleTextEditors(() => this.paint());
+  private readonly framed = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    borderColor: new vscode.ThemeColor("cexplainer.frameBorder"),
+    borderStyle: "solid",
+    borderWidth: "0 0 0 3px",
+  });
+  private readonly dimmedOutside = vscode.window.createTextEditorDecorationType({ opacity: "0.4" });
+  private readonly dimmedInside = vscode.window.createTextEditorDecorationType({ opacity: "0.65" });
+  /** Part numbers for the gutter, made when first needed. */
+  private readonly numbers: vscode.TextEditorDecorationType[] = [];
+  private readonly listeners = [
+    vscode.window.onDidChangeVisibleTextEditors(() => this.paint()),
+    vscode.window.onDidChangeActiveColorTheme(() => this.paint()),
+    vscode.window.onDidChangeTextEditorSelection((e) => this.pointed(e)),
+  ];
   private threads: vscode.CommentThread[] = [];
   private places: Place[] = [];
+  private frame: Frame | undefined;
   private scene: Scene | undefined;
   private page: vscode.WebviewPanel | undefined;
   /** Every tab the tour has asked for. */
@@ -59,17 +83,36 @@ export class Stage implements vscode.Disposable {
   /** Tabs that were open before the tour, which it must leave alone. */
   private readonly userTabs = new Set(allTabs().map(tabKey));
 
+  /** The step on stage whose code could not be found, so that it has no parts to walk through. */
+  private broken: Step | undefined;
+
+  /** onPart is called when the reader picks a part, either in the code or on the page beside it. */
+  constructor(private readonly onPart: (part: number, inCode: boolean) => void) {}
+
+  isBroken(step: Step): boolean {
+    return this.broken === step;
+  }
+
   /** Shows a step. isCurrent turns false when the reader has already moved on. */
   async show(scene: Scene, isCurrent: () => boolean): Promise<void> {
     const { root, tour, step } = scene;
     const problems: string[] = [];
     const places: Place[] = [];
-    for (const focus of step.focus) {
-      const place = await this.find(root, tour, focus);
-      if (typeof place === "string") problems.push(place);
-      else places.push(place);
-    }
+    const around = step.frame && (await this.find(root, tour, step.frame));
+    if (typeof around === "string") problems.push(around);
+    else
+      for (const focus of step.focus) {
+        const place = await this.find(root, tour, focus, around?.range);
+        if (typeof place === "string") problems.push(place);
+        else places.push(place);
+      }
     if (!isCurrent()) return;
+    const frame: Frame | undefined =
+      typeof around === "object" && !problems.length
+        ? { uri: around.uri, range: around.range, parts: partsOf(step).length ? places.map((p) => p.range) : [] }
+        : undefined;
+    // Sizes the reader gave the panes last from one frame to the next.
+    const arranged = !!this.frame && !!frame && vscode.window.tabGroups.all.length > 1;
     this.clear();
 
     let notes = notesBesideCode(step, places);
@@ -95,6 +138,11 @@ export class Stage implements vscode.Disposable {
         selection: new vscode.Range(line, 0, line, 0),
       });
       open(`${before}|${after}@1`);
+    } else if (frame) {
+      if (!arranged) await arrangeGroups(2, "columns", [0.58, 0.42]);
+      if (!isCurrent()) return;
+      await vscode.window.showTextDocument(frame.uri, { viewColumn: vscode.ViewColumn.One, preview: false });
+      open(`${frame.uri}@1`);
     } else {
       const uris = [...new Map(places.map((p) => [p.uri.toString(), p.uri])).values()];
       const panes = uris.length + (step.visual && uris.length ? 1 : 0);
@@ -109,7 +157,16 @@ export class Stage implements vscode.Disposable {
     if (!isCurrent()) return;
 
     this.places = places;
+    this.frame = frame;
+    this.broken = problems.length ? step : undefined;
     this.scene = scene;
+    if (frame) {
+      // Nothing opens between the lines, so the code does not move.
+      this.openPage(scene, problems, true, 1);
+      this.light(scene);
+      await this.closeTabs((key) => !opened.has(key));
+      return;
+    }
     const beside = notes.length > 0 && problems.length === 0;
     if (beside && scene.changed) notes[0]!.markdown = `**${CHANGED}** Read what follows with care.\n\n${notes[0]!.markdown}`;
     if (beside) notes.forEach((note, i) => this.explain(note, i === 0 ? `${scene.position} · ${step.title}` : "Note", i === 0));
@@ -120,13 +177,69 @@ export class Stage implements vscode.Disposable {
     await this.closeTabs((key) => !opened.has(key));
   }
 
-  private async find(root: vscode.Uri, tour: Tour, focus: Focus): Promise<Place | string> {
+  /**
+   * Moves the light to a part of the step that is already on stage, and leaves
+   * everything else as it is. Returns false when the scene must be set up first.
+   */
+  move(scene: Scene, byPointing: boolean): boolean {
+    if (!this.frame || !this.page || this.scene?.step !== scene.step || !this.frameEditor()) return false;
+    this.scene = scene;
+    this.light(scene, byPointing);
+    this.tellPage();
+    return true;
+  }
+
+  private frameEditor(): vscode.TextEditor | undefined {
+    return vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === this.frame?.uri.toString());
+  }
+
+  /** Lights a part of the frame, or all of it. Code the reader pointed at is already in view, so it stays put. */
+  private light({ part, step }: Scene, byPointing = false): void {
+    const { frame } = this;
+    if (!frame) return;
+    if (frame.parts.length) {
+      const range = frame.parts[part - 1];
+      this.places = range ? [{ uri: frame.uri, range, focus: partsOf(step)[part - 1]! }] : [];
+    }
+    this.paint();
+    const editor = this.frameEditor();
+    if (!editor || byPointing) return;
+    const lit = this.places[0]?.range ?? frame.range;
+    const start = new vscode.Position(lit.start.line, 0);
+    editor.selection = new vscode.Selection(start, start);
+    const line = scrollFor(shownLines(editor), span(frame.range), span(lit));
+    if (line !== undefined) editor.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.AtTop);
+  }
+
+  /** The reader put the cursor somewhere. Moves of our own have no such kind. */
+  private pointed({ textEditor, kind, selections }: vscode.TextEditorSelectionChangeEvent): void {
+    const { Mouse, Keyboard } = vscode.TextEditorSelectionChangeKind;
+    const { frame, scene } = this;
+    if (!frame || !scene || (kind !== Mouse && kind !== Keyboard)) return;
+    if (textEditor.document.uri.toString() !== frame.uri.toString()) return;
+    const part = partAt(frame.parts.map(span), selections[0]!.active.line);
+    if (part && part !== scene.part) this.onPart(part, true);
+  }
+
+  /** Corrects what the page says about the reader's place, once the stage knows that a step is broken. */
+  relocate(scene: Scene): void {
+    if (this.scene?.step !== scene.step) return;
+    this.scene = scene;
+    this.tellPage();
+  }
+
+  /** Tells the page of a frame where the reader is, without loading it again. */
+  private tellPage(): void {
+    if (this.scene?.step.frame) void this.page?.webview.postMessage(placeOf(this.scene));
+  }
+
+  private async find(root: vscode.Uri, tour: Tour, focus: Focus, within?: vscode.Range): Promise<Place | string> {
     try {
       if (!(await sideExists(root, tour, focus.side, focus.file)))
         return `${focus.file} does not exist ${focus.side} the change.`;
       const uri = sideUri(root, tour, focus.side, focus.file);
       const document = await vscode.workspace.openTextDocument(uri);
-      const found = locate(document.getText(), focus);
+      const found = locate(document.getText(), focus, within && toCore(within));
       if (found.error !== undefined) return `${found.error} in ${focus.file}.`;
       const { startLine, startChar, endLine, endChar } = found.range;
       return { uri, focus, range: new vscode.Range(startLine, startChar, endLine, endChar) };
@@ -156,7 +269,9 @@ export class Stage implements vscode.Disposable {
       });
       this.page.onDidDispose(() => (this.page = undefined));
       this.page.webview.onDidReceiveMessage((message: PageMessage) => {
-        if (typeof message === "object") void this.follow(message);
+        if (message === "ready") this.tellPage();
+        else if (typeof message === "object" && "part" in message) this.onPart(message.part, false);
+        else if (typeof message === "object") void this.follow(message);
         else void vscode.commands.executeCommand(`cexplainer.${message}`);
       });
     } else {
@@ -164,11 +279,11 @@ export class Stage implements vscode.Disposable {
     }
     const { visual, title } = scene.step;
     this.page.title = (!withBody && visual && scene.tour.visuals[visual.id]?.title) || title;
-    this.page.webview.html = pageHtml({ ...scene, problems, withBody });
+    this.page.webview.html = pageHtml({ ...scene, part: this.broken ? 0 : scene.part, problems, withBody });
   }
 
   /** Opens the code behind a part of a visual, next to the visual. */
-  private async follow({ open, change }: Exclude<PageMessage, string>): Promise<void> {
+  private async follow({ open, change }: Extract<PageMessage, { open: unknown }>): Promise<void> {
     const { scene } = this;
     if (!scene) return;
     const { root, tour, step } = scene;
@@ -211,7 +326,28 @@ export class Stage implements vscode.Disposable {
         return line.length > p.range.end.character - p.range.start.character;
       });
       editor.setDecorations(this.emphasis, excerpts.map((p) => p.range));
+      this.paintFrame(editor, here.map((p) => span(p.range)));
     }
+  }
+
+  private paintFrame(editor: vscode.TextEditor, lit: Span[]): void {
+    const frame = editor.document.uri.toString() === this.frame?.uri.toString() ? this.frame : undefined;
+    const lines = ({ startLine, endLine }: Span) => new vscode.Range(startLine, 0, endLine, editor.document.lineAt(endLine).text.length);
+    const { outside, inside } = frame
+      ? dimmed(editor.document.lineCount, span(frame.range), lit.length ? lit : [span(frame.range)])
+      : { outside: [], inside: [] };
+    // High contrast themes are for readers who need every bit of it.
+    const { HighContrast, HighContrastLight } = vscode.ColorThemeKind;
+    const dims = ![HighContrast, HighContrastLight].includes(vscode.window.activeColorTheme.kind);
+    editor.setDecorations(this.dimmedOutside, dims ? outside.map(lines) : []);
+    editor.setDecorations(this.dimmedInside, dims ? inside.map(lines) : []);
+    editor.setDecorations(this.framed, frame && !lit.length ? [frame.range] : inside.map(lines));
+    const parts = frame?.parts ?? [];
+    while (this.numbers.length < parts.length) this.numbers.push(numberMark(this.numbers.length + 1));
+    this.numbers.forEach((mark, i) => {
+      const line = parts[i]?.start.line;
+      editor.setDecorations(mark, line === undefined ? [] : [new vscode.Range(line, 0, line, 0)]);
+    });
   }
 
   /** Scrolls each pane to its first highlight, or to the given notes instead. */
@@ -234,10 +370,10 @@ export class Stage implements vscode.Disposable {
 
   private clear(): void {
     this.scene = undefined;
+    this.frame = undefined;
     this.threads.forEach((t) => t.dispose());
     this.threads = [];
     this.places = [];
-    this.paint();
   }
 
   /** Closes tabs the tour opened. Tabs of the reader, and unsaved ones, stay. */
@@ -251,6 +387,7 @@ export class Stage implements vscode.Disposable {
 
   async end(): Promise<void> {
     this.clear();
+    this.paint();
     this.closePage();
     await this.closeTabs(() => true);
   }
@@ -258,8 +395,37 @@ export class Stage implements vscode.Disposable {
   dispose(): void {
     this.clear();
     this.closePage();
-    for (const d of [this.comments, this.highlight, this.emphasis, this.visible]) d.dispose();
+    const marks = [this.highlight, this.emphasis, this.framed, this.dimmedOutside, this.dimmedInside, ...this.numbers];
+    for (const d of [this.comments, ...marks, ...this.listeners]) d.dispose();
   }
+}
+
+const span = (range: vscode.Range): Span => ({ startLine: range.start.line, endLine: range.end.line });
+const toCore = ({ start, end }: vscode.Range): Range => ({
+  startLine: start.line,
+  startChar: start.character,
+  endLine: end.line,
+  endChar: end.character,
+});
+
+function shownLines({ visibleRanges }: vscode.TextEditor): Span | undefined {
+  const [first, last] = [visibleRanges[0], visibleRanges.at(-1)];
+  return first && last && { startLine: first.start.line, endLine: last.end.line };
+}
+
+/** A numbered dot. Gutter icons are images, so they cannot take their colors from the theme. */
+function numberMark(n: number): vscode.TextEditorDecorationType {
+  const icon = (fill: string, text: string) =>
+    vscode.Uri.parse(
+      `data:image/svg+xml;base64,${Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="${fill}"/><text x="8" y="11.3" font-family="sans-serif" font-size="${n > 9 ? 8 : 9.5}" font-weight="600" text-anchor="middle" fill="${text}">${n}</text></svg>`,
+      ).toString("base64")}`,
+    );
+  return vscode.window.createTextEditorDecorationType({
+    gutterIconSize: "contain",
+    light: { gutterIconPath: icon("#0a66c2", "#ffffff") },
+    dark: { gutterIconPath: icon("#4da3ff", "#10243a") },
+  });
 }
 
 const isTall = (range: vscode.Range) => range.end.line - range.start.line >= TALL_BLOCK;
@@ -303,10 +469,10 @@ function tabKey(tab: vscode.Tab): string {
 }
 
 /** Makes room for several panes, unless the reader already has a richer layout of their own. */
-async function arrangeGroups(count: number, arrange: "columns" | "rows"): Promise<void> {
+async function arrangeGroups(count: number, arrange: "columns" | "rows", sizes: number[] = []): Promise<void> {
   if (vscode.window.tabGroups.all.length > count) return;
   await vscode.commands.executeCommand("vscode.setEditorLayout", {
     orientation: arrange === "rows" ? 1 : 0,
-    groups: Array.from({ length: count }, () => ({})),
+    groups: Array.from({ length: count }, (_, i) => ({ size: sizes[i] })),
   });
 }

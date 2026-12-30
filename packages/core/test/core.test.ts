@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { carryLine, changedFiles, checkStaleness, drawVisual, locate, parseDiff, parseTour, readAt, validateTour, withStamps } from "../src/index.js";
+import { carryLine, changedFiles, checkStaleness, dimmed, drawVisual, locate, parseDiff, parseTour, partAt, readAt, scrollFor, validateTour, withStamps } from "../src/index.js";
 
 const lines = (source: string, query: Parameters<typeof locate>[1]) => {
   const found = locate(source, query);
@@ -186,6 +186,49 @@ test("draws every kind of sequence event", () => {
   assert.ok(!draw(sequence, "before").includes("tell"));
 });
 
+const lined = (startLine: number, endLine: number) => ({ startLine, endLine });
+
+test("dims everything but the lit lines, more strongly outside the frame", () => {
+  assert.deepEqual(dimmed(20, lined(5, 14), [lined(9, 10), lined(5, 6)]), { outside: [lined(0, 4), lined(15, 19)], inside: [lined(7, 8), lined(11, 14)] });
+  assert.deepEqual(dimmed(10, lined(0, 9), [lined(0, 9)]), { outside: [], inside: [] });
+  assert.deepEqual(dimmed(10, lined(0, 9), [lined(2, 6), lined(3, 4)]).inside, [lined(0, 1), lined(7, 9)]);
+});
+
+test("finds the smallest part around a line", () => {
+  const parts = [lined(2, 9), lined(4, 5)];
+  assert.deepEqual([1, 3, 4, 9, 10].map((line) => partAt(parts, line)), [0, 1, 2, 1, 0]);
+});
+
+test("scrolls a frame only when it must", () => {
+  const view = lined(100, 139);
+  // In sight, or too long to fit but with the lit lines in sight: stand still.
+  assert.equal(scrollFor(view, lined(110, 130), lined(120, 121)), undefined);
+  assert.equal(scrollFor(view, lined(90, 200), lined(120, 121)), undefined);
+  // Partly out of sight: show it from its start.
+  assert.equal(scrollFor(view, lined(130, 150), lined(131, 131)), 128);
+  assert.equal(scrollFor(view, lined(0, 10), lined(0, 10)), 0);
+  // Lit lines too far down a long frame: some context above them, and all of them in sight.
+  const top = scrollFor(view, lined(90, 300), lined(200, 209))!;
+  assert.ok(top < 200 && top + 40 > 209);
+  assert.equal(scrollFor(view, lined(90, 300), lined(200, 290)), 198);
+  assert.equal(scrollFor(undefined, lined(50, 60), lined(50, 60)), 48);
+});
+
+test("rejects frames that contradict their step", () => {
+  const errors = (extra: object, more: object = {}) => parseTour(tour([step(extra)], more)).errors?.join("\n") ?? "";
+  const frame = { file: "a", symbol: "f" };
+  const places = (count: number, extra: object = {}) => Array.from({ length: count }, () => ({ file: "a", text: "x", ...extra }));
+  assert.equal(errors({ frame, focus: places(20, { note: "n" }) }), "");
+  assert.match(errors({ focus: places(7) }), /more than 6 places/);
+  assert.match(errors({ frame, focus: places(21) }), /20/);
+  assert.match(errors({ frame: { file: "a" } }), /needs symbol or text/);
+  assert.match(errors({ frame, focus: [{ file: "a" }] }), /needs symbol or text in a frame/);
+  assert.match(errors({ frame, focus: [{ file: "b", text: "x" }] }), /not in the frame/);
+  assert.match(errors({ frame, focus: [...places(1), ...places(1, { note: "n" })] }), /every place a note, or none/);
+  assert.match(errors({ frame: { ...frame, side: "before" } }), /versions\.before/);
+  assert.match(errors({ frame, layout: { type: "diff", file: "a" } }, { versions: { before: "abc" } }), /cannot be shown in a diff/);
+});
+
 // A repository whose project sits in a subfolder, to prove paths are relative to the project.
 const repo = mkdtempSync(join(tmpdir(), "cexplainer-"));
 after(() => rmSync(repo, { recursive: true, force: true }));
@@ -312,6 +355,45 @@ test("notices when the code behind a checked tour moves on", async () => {
   assert.deepEqual(await stale(), { ...fine, missing: ["s2", "s3"] });
   rmSync(join(root, "a.ts"));
   assert.deepEqual((await stale()).missing, ["s1", "s2", "s3"]);
+});
+
+test("checks the parts of a frame", async () => {
+  const code = "function a() {\n  go();\n}\n\nfunction b(\n  x: number,\n) {\n  // why\n  go();\n  if (x) {\n    stop();\n  } else {\n    wait();\n  }\n}\n";
+  put("f.ts", code);
+  const frame = { file: "f.ts", symbol: "b" };
+  const at = (...texts: string[]) => texts.map((text) => ({ file: "f.ts", text, note: "n" }));
+  const framed = (focus: object[]) => tour([step({ frame, focus })]);
+  const check = async (focus: object[]) => {
+    const { errors, warnings } = await validateTour(root, framed(focus));
+    return [errors, warnings];
+  };
+  // go() is in both functions, but only once in the frame.
+  assert.deepEqual(await check(at("go();", "stop();", "wait();")), [[], ["s1: no part of the frame explains line 10. Add a part, or widen one"]]);
+  assert.deepEqual(await check([...at("go();"), { ...at("if (x) {")[0], to: "wait();" }]), [[], []]);
+  assert.match(String((await check(at("function a")))[0]), /Could not find "function a" in the frame in f\.ts/);
+  assert.deepEqual(await check([]), [[], []]);
+  assert.match((await validateTour(root, tour([step({ frame: { file: "f.ts", symbol: "c" } })]))).errors.join(), /s1: frame: Could not find declaration of c/);
+
+  // A step that explains its frame part by part notices new code between the parts, but not outside.
+  const source = framed(at("go();", "stop();"));
+  const { tour: checked, stamps } = await validateTour(root, source);
+  const stamped = parseTour(withStamps(source, checked!, stamps)).tour!;
+  const changed = async () => (await checkStaleness(root, stamped)).changed;
+  put("f.ts", code.replace("  go();\n}", "  go(1);\n}"));
+  assert.deepEqual(await changed(), []);
+  put("f.ts", code.replace("wait()", "pay()"));
+  assert.deepEqual(await changed(), ["s1"]);
+  rmSync(join(root, "f.ts"));
+});
+
+test("does not take a frame for an explanation of what its parts leave out", async () => {
+  const minor = ["new.ts", "gone.ts", "retry.ts"].map((file) => ({ file, reason: "r" }));
+  const frame = { file: "pay.ts", text: "function charge() {", to: "function log() {" };
+  const check = async (focus: object[]) =>
+    (await validateTour(root, tour([step({ frame, focus })], { versions: { before: base }, minor }))).errors.filter((e) => /pay\.ts line 2/.test(e)).length;
+  assert.equal(await check([]), 0);
+  assert.equal(await check([{ file: "pay.ts", text: "function log", note: "n" }]), 1);
+  assert.equal(await check([{ file: "pay.ts", text: "return retry(post);", note: "n" }]), 0);
 });
 
 test("names files with changes newer than the tour", async () => {

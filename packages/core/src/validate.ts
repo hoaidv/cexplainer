@@ -1,5 +1,6 @@
 import { locate, type Range } from "./anchor.js";
 import { isVisible, linkSide, parseTour, visualParts, type Side, type Tour } from "./format.js";
+import { partsOf, without } from "./frame.js";
 import { changedFiles, readSide, requireCommit, type ChangedFile, type Hunk } from "./git.js";
 import { compareStamp, stampOf } from "./stamp.js";
 
@@ -30,6 +31,8 @@ interface Examined extends Report {
 /** More boxes than this, and the reader starts searching instead of understanding. */
 const MANY_PARTS = 12;
 const MANY_WORDS = 130;
+/** For one part of a frame, which the reader takes in at a glance. */
+const MANY_NOTE_WORDS = 60;
 
 interface Shown {
   file: string;
@@ -91,9 +94,26 @@ async function examine(root: string, tour: Tour): Promise<Examined> {
         }
         shown.push({ file, side: "after" }, { file: beforeFile, side: "before" });
       }
-      const words = step.body.split(/\s+/).length;
-      if (step.focus.length && words > MANY_WORDS)
+      const words = countWords(step.body);
+      if (step.frame && words > MANY_WORDS) warnings.push(`${step.id}: ${words} words beside the code is a lot. Make one point`);
+      else if (step.focus.length && words > MANY_WORDS)
         warnings.push(`${step.id}: ${words} words between lines of code is a lot. Make one point`);
+      const { frame } = step;
+      let area: Range | undefined;
+      const parts: Range[] = [];
+      if (frame) {
+        const text = await read(frame.side, frame.file);
+        const found = text === undefined ? undefined : locate(text, frame);
+        if (!found?.range) {
+          const error = found ? `${found.error} in ${frame.file} (${frame.side})` : `${frame.file} does not exist ${frame.side} the change`;
+          errors.push(`${step.id}: frame: ${error}`);
+          missing.add(step.id);
+          continue; // Its places are looked up inside it.
+        }
+        area = found.range;
+        // With places, those are what the step explains, and the rest of the frame must not pass as explained.
+        if (!step.focus.length) shown.push({ file: frame.file, side: frame.side, range: area });
+      }
       for (const focus of step.focus) {
         const text = await read(focus.side, focus.file);
         if (text === undefined) {
@@ -101,11 +121,22 @@ async function examine(root: string, tour: Tour): Promise<Examined> {
           missing.add(step.id);
           continue;
         }
-        const found = locate(text, focus);
+        const found = locate(text, focus, area);
         if (found.error !== undefined) {
-          errors.push(`${step.id}: ${found.error} in ${focus.file} (${focus.side})`);
+          errors.push(`${step.id}: ${found.error} in ${area ? "the frame in " : ""}${focus.file} (${focus.side})`);
           missing.add(step.id);
-        } else shown.push({ file: focus.file, side: focus.side, range: focus.text || focus.symbol ? found.range : undefined });
+          continue;
+        }
+        shown.push({ file: focus.file, side: focus.side, range: focus.text || focus.symbol ? found.range : undefined });
+        parts.push(found.range);
+      }
+      if (area && partsOf(step).length && parts.length === step.focus.length) {
+        step.focus.forEach((f, i) => {
+          const count = countWords(f.note!);
+          if (count > MANY_NOTE_WORDS) warnings.push(`${step.id}: part ${i + 1} has ${count} words. Shorten it, or split the part`);
+        });
+        const gaps = unexplainedLines((await read(frame!.side, frame!.file))!, area, parts);
+        if (gaps.length) warnings.push(`${step.id}: no part of the frame explains ${gaps.join(", ")}. Add a part, or widen one`);
       }
       const stamp = await stampOf(tour, step, (file) => read("after", file));
       if (!stamp) continue;
@@ -166,6 +197,24 @@ async function examine(root: string, tour: Tour): Promise<Examined> {
     problem,
   };
   return { tour, errors, warnings, stamps, staleness };
+}
+
+const countWords = (text: string) => text.trim().split(/\s+/).length;
+
+/** Lines of a frame that hold code, but that no part explains. Its opening, up to the body, needs no part. */
+function unexplainedLines(source: string, frame: Range, parts: Range[]): string[] {
+  const lines = source.split(/\r?\n/);
+  const opening = lines.slice(frame.startLine, frame.endLine + 1).findIndex((l) => /([{:]|=>)\s*$/.test(l));
+  const body = { startLine: frame.startLine + Math.max(0, opening) + 1, endLine: frame.endLine };
+  if (body.startLine > body.endLine) return [];
+  const saysSomething = (n: number) =>
+    !/^\W*(else|try|finally|do|then|begin|end|fi|done)?\W*$/i.test(lines[n]!) && !/^\s*(\/\/|#|\*|\/\*|--)/.test(lines[n]!);
+  return without(body, parts).flatMap(({ startLine, endLine }) => {
+    while (startLine <= endLine && !saysSomething(startLine)) startLine++;
+    while (endLine > startLine && !saysSomething(endLine)) endLine--;
+    if (startLine > endLine) return [];
+    return [startLine === endLine ? `line ${startLine + 1}` : `lines ${startLine + 1}-${endLine + 1}`];
+  });
 }
 
 interface Unexplained {

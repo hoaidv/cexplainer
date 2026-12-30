@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import MarkdownIt from "markdown-it";
-import { drawVisual, VISUAL_CSS, type Change, type CodeLink, type Staleness, type Step, type Tour } from "../../core/src/index.js";
+import { drawVisual, partsOf, VISUAL_CSS, type Change, type CodeLink, type Staleness, type Step, type Tour } from "../../core/src/index.js";
 import type { Entry } from "./library.js";
 
 // Tours may come from someone else's repository: raw HTML stays off and only our script may run.
@@ -98,9 +98,24 @@ if (canvas) {
   });
 }`;
 
+/** For a step in a frame: its parts, as narrow as the room beside the code. */
+const FRAME_STYLE = `
+body { padding: 16px 16px 0; }
+h1 { font-size: 1.4em; margin-bottom: 12px; }
+nav.text { position: sticky; bottom: 0; margin-top: 16px; padding: 10px 0; background: var(--vscode-editor-background); }
+.parts { list-style: none; margin: 16px -8px 0; padding: 0; }
+.parts > li { display: flex; gap: 10px; padding: 8px; border-left: 3px solid transparent; cursor: pointer; scroll-margin: 16px 0 64px; }
+.parts > li:hover { background: var(--vscode-list-hoverBackground); }
+.parts > li[aria-current] { border-left-color: var(--vscode-cexplainer-focusBorder); background: var(--vscode-cexplainer-focusBackground); }
+.parts > li > div { min-width: 0; flex: 1; }
+.parts > li > div > :first-child { margin-top: 0; }
+.parts > li > div > :last-child { margin-bottom: 0; }
+.part { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: .85em; font-variant-numeric: tabular-nums; }`;
+
 export interface Page {
   tour: Tour;
   step: Step;
+  part: number;
   position: string;
   first: boolean;
   last: boolean;
@@ -110,7 +125,7 @@ export interface Page {
   changed: boolean;
 }
 
-export type PageMessage = "next" | "previous" | { open: CodeLink; change?: Change };
+export type PageMessage = "next" | "previous" | "ready" | { part: number } | { open: CodeLink; change?: Change };
 
 const VIEW_NAMES = { before: "Before the change", after: "After the change", both: "" };
 
@@ -128,18 +143,52 @@ ${drawing.includes("data-message") ? `<p class="hint">Select a part to open its 
 </figure>`;
 }
 
+type Place = Pick<Page, "tour" | "step" | "part" | "position" | "first" | "last">;
+
+/** Where the reader is, for a page that is already open. */
+export function placeOf({ tour, step, part, position, first, last }: Place) {
+  const parts = partsOf(step).length;
+  const at = [tour.title, position, part && parts > 1 ? `part ${part} of ${parts}` : ""].filter(Boolean).join(" · ");
+  return { part, at, first, last };
+}
+
+/** Moves the light from part to part without loading the page again. */
+const FOLLOW = `
+window.addEventListener("message", ({ data }) => {
+  for (const item of document.querySelectorAll("[data-part]")) {
+    if (Number(item.dataset.part) !== data.part) { item.removeAttribute("aria-current"); continue; }
+    item.setAttribute("aria-current", "true");
+    item.scrollIntoView({ block: "nearest" });
+  }
+  if (!data.part) scrollTo(0, 0);
+  document.querySelector(".position").textContent = data.at;
+  document.querySelector("[data-go=previous]").disabled = data.first;
+  document.querySelector("[data-go=next]").disabled = data.last;
+});
+vscode.postMessage("ready");`;
+
+function partsHtml({ step, part }: Page): string {
+  const items = partsOf(step).map(
+    (p, i) => `<li data-part="${i + 1}" ${i + 1 === part ? 'aria-current="true"' : ""} ${message({ part: i + 1 })}>
+<button class="part" aria-label="Show part ${i + 1} in the code">${i + 1}</button><div>${markdown.render(p.note!)}</div></li>`,
+  );
+  return items.length ? `<ol class="parts">${items.join("")}</ol>` : "";
+}
+
 /** What a step shows outside the code: its text, its visual, or both. */
 export function pageHtml(page: Page): string {
-  const { tour, step, position, first, last, problems, withBody, changed } = page;
+  const { step, first, last, problems, withBody, changed } = page;
   const notice = problems.length
     ? `<div class="notice" role="status"><strong>This step no longer matches the code.</strong>${problems.map((p) => `<div>${escape(p)}</div>`).join("")}</div>`
     : changed
       ? `<div class="notice" role="status"><strong>${CHANGED}</strong> Read what follows with care.</div>`
       : "";
-  const text = `<div class="position">${escape(tour.title)} · ${escape(position)}</div>
+  const framed = !!step.frame;
+  const text = `<div class="position">${escape(placeOf(page).at)}</div>
 <h1>${escape(step.title)}</h1>
 ${notice}
-${markdown.render(step.body)}`;
+${markdown.render(step.body)}
+${partsHtml(page)}`;
   return documentHtml(
     `${BUTTONS}
 body { padding: ${withBody ? "32px 24px 48px" : "0 16px 24px"}; font-size: 14px; line-height: 1.6; }
@@ -152,13 +201,14 @@ pre { padding: 12px; overflow-x: auto; background: var(--vscode-textCodeBlock-ba
 table { border-collapse: collapse; display: block; overflow-x: auto; }
 th, td { text-align: left; vertical-align: top; padding: 6px 12px; border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border)); }
 nav.text { display: flex; gap: 8px; margin-top: 32px; }
+${framed ? FRAME_STYLE : ""}
 ${VISUAL_STYLE}`,
     `<main>
 ${withBody ? `<div class="text">${text}</div>` : ""}
 ${visualHtml(page)}
-${withBody ? `<nav class="text"><button ${message("previous")} ${first ? "disabled" : ""}>Previous</button><button class="primary" ${message("next")} ${last ? "disabled" : ""}>Next</button></nav>` : ""}
+${withBody ? `<nav class="text"><button data-go="previous" ${message("previous")} ${first ? "disabled" : ""}>Previous</button><button data-go="next" class="primary" ${message("next")} ${last ? "disabled" : ""}>Next</button></nav>` : ""}
 </main>`,
-    ZOOM,
+    framed ? `${ZOOM}${FOLLOW}` : ZOOM,
   );
 }
 
@@ -167,6 +217,8 @@ export interface BookState {
   current: Step;
   steps: Step[];
   essentials: boolean;
+  hasPrevious: boolean;
+  hasNext: boolean;
 }
 
 export type BookMessage = "start" | "next" | "previous" | "essentials" | "install" | "tours" | "back" | { step: string } | { tour: string };
@@ -267,8 +319,8 @@ export function bookHtml(state: BookState, staleness: Staleness | undefined, tou
 <h2>${escape(tour.title)}</h2>
 <div class="muted">Step ${at + 1} of ${steps.length}</div>
 <div class="controls">
-<button ${message("previous")} ${at === 0 ? "disabled" : ""}>Previous</button>
-<button class="primary" ${message("next")} ${at === steps.length - 1 ? "disabled" : ""}>Next</button>
+<button ${message("previous")} ${state.hasPrevious ? "" : "disabled"}>Previous</button>
+<button class="primary" ${message("next")} ${state.hasNext ? "" : "disabled"}>Next</button>
 </div>
 ${hasOptional ? `<button class="wide" ${message("essentials")}>${essentials ? "Show every step" : "Just the essentials"}</button>` : ""}
 ${stale.length ? `<details class="stale"><summary>The code has moved on</summary>${stale.map((s) => `<div>${escape(s)}.</div>`).join("")}${files.length ? `<ul>${files.join("")}${more > 0 ? `<li class="muted">and ${more} more</li>` : ""}</ul>` : ""}<p>Ask your agent to update this tour.</p></details>` : ""}

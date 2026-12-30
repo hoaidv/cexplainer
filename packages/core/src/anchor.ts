@@ -15,14 +15,15 @@ type Query = Pick<Focus, "symbol" | "text" | "to" | "occurrence">;
  * Finds the place a focus points at. Places are named by their code instead of
  * by line number: authors get line numbers wrong, and code moves.
  * Returns an error, never a guess, when there is no match or more than one.
+ * Within a frame, only what lies inside it counts.
  */
-export function locate(source: string, query: Query): Located {
+export function locate(source: string, query: Query, frame?: Range): Located {
   const lines = source.split(/\r?\n/);
-  let area: Range = wholeLines(lines, 0, lines.length - 1);
+  let area: Range = frame ?? wholeLines(lines, 0, lines.length - 1);
 
   if (query.symbol) {
     const found = pick(
-      findSymbol(lines, query.symbol),
+      findSymbol(lines, query.symbol).filter((s) => !frame || (s.startLine >= frame.startLine && s.endLine <= frame.endLine)),
       `declaration of ${query.symbol}`,
       query.text ? undefined : query.occurrence,
     );

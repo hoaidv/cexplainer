@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { locate, type Range } from "./anchor.js";
 import type { Step, Tour } from "./format.js";
+import { partsOf } from "./frame.js";
 
 /**
  * A stamp says what the code behind a step looked like when the tour was last
@@ -16,7 +17,10 @@ export async function stampOf(
 ): Promise<string | undefined> {
   // Code in a commit cannot change. Only files on disk can.
   if (tour.versions.after !== "worktree") return undefined;
-  const places = step.focus
+  const { frame } = step;
+  // A step that explains its whole frame must notice a change between two parts of it.
+  const whole = frame && (!step.focus.length || partsOf(step).length) ? [frame] : [];
+  const places = [...whole, ...step.focus]
     .filter((f) => f.side === "after")
     .map(({ file, symbol, text, to, occurrence }) => ({ file, symbol, text, to, occurrence }));
   if (step.layout.type === "diff" && !step.focus.length) places.push({ file: step.layout.file } as (typeof places)[number]);
@@ -25,7 +29,9 @@ export async function stampOf(
   for (const place of places) {
     const source = await read(place.file);
     if (source === undefined) return undefined;
-    const { range } = locate(source, place);
+    const area = frame && locate(source, frame);
+    if (area?.error !== undefined) return undefined;
+    const { range } = locate(source, place, area?.range);
     if (!range) return undefined;
     code.push(normalize(source, place.symbol || place.text ? range : undefined));
   }
