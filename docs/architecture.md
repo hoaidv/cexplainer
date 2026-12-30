@@ -99,6 +99,6 @@ To release a version:
 
 1. Raise the version in both `package.json` files under `packages`.
 2. Run `npm install`, `npm test` and `npm run package`.
-3. Put the new file in `releases/` in place of the old one. `*.vsix` is ignored, so add it with `git add -f`.
-4. Update the download links in `README.md` and `docs/guide.md`, and the version in `docs/product.md`.
+3. Update the download links in `README.md` and `docs/guide.md`, and the version in `docs/product.md`. Commit and push.
+4. Publish the file as a GitHub release: copy it to `cexplainer-<version>.vsix`, then run `gh release create v<version> cexplainer-<version>.vsix --target main`. Built files stay out of the repository.
 5. Upload the same file at [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage). The page people see there is `packages/vscode/README.md`.

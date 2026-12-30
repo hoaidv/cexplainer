@@ -50,7 +50,7 @@ In the payment example from above, a new retry makes payments more reliable. It 
 
 You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
 
-1. **Download** [cexplainer-0.6.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.6.0.vsix).
+1. **Download** [cexplainer-0.6.0.vsix](https://github.com/hoaidv/cexplainer/releases/download/v0.6.0/cexplainer-0.6.0.vsix).
 2. **Install the plugin.** In VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and choose the file.
 3. **Teach your agent.** Open your project, run **cexplainer: Install Agent Instructions in This Project…** and tick the agents you use.
 4. **Ask.** Start a new agent session in that project and say *"Explain these changes as a tour."*
