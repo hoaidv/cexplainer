@@ -1,5 +1,5 @@
 {
-  "name": "cexplainer",
+  "name": "cexplainer-core",
   "version": "0.6.0",
   "description": "Tour format, validator and CLI for guided code explanations",
   "license": "MIT",

@@ -10,10 +10,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "npm run build -w cexplainer && npm run build -w cexplainer-vscode",
+    "build": "npm run build -w cexplainer-core && npm run build -w cexplainer",
     "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p packages/vscode",
-    "test": "npm run build && npm test -w cexplainer",
-    "package": "npm run build && npm run package -w cexplainer-vscode"
+    "test": "npm run build && npm test -w cexplainer-core",
+    "package": "npm run build && npm run package -w cexplainer"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

@@ -1,5 +1,5 @@
 {
-  "name": "cexplainer-vscode",
+  "name": "cexplainer",
   "displayName": "cexplainer",
   "description": "Your coding agent finds out what you are missing in the code, then shows you, step by step, in your editor",
   "version": "0.6.0",
