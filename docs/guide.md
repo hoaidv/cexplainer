@@ -8,7 +8,7 @@
 
 You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
 
-1. Download [cexplainer-0.5.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.5.0.vsix).
+1. Download [cexplainer-0.6.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.6.0.vsix).
 2. In VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and choose the file.
 
 ## Set up a project

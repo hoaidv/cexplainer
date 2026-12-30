@@ -40,7 +40,7 @@ How cexplainer compares with other products, as of 30 December 2026.
 ## What follows
 
 1. **Lead with the gap, not with the tour.** The tour is what everyone has.
-2. **Make it easy to try.** The closest rivals can be installed from the VS Code Marketplace. cexplainer is a manual download without a license.
+2. **Make it easy to try.** The closest rivals can be installed from the VS Code Marketplace. cexplainer is still a manual download.
 3. **Test whether asking first helps.** It is our main claim, and nobody has shown it, including us.
 4. **Consider JetBrains before live tours.** It looks less crowded.
 5. **Stay out of pull request pages.** The better place is before the pull request, when someone reviews their own agent's work, or takes over code.

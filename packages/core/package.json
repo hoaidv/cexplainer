@@ -1,7 +1,8 @@
 {
   "name": "cexplainer",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Tour format, validator and CLI for guided code explanations",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "cexplainer": "dist/cli.js"

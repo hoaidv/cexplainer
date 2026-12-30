@@ -1,6 +1,6 @@
 # cexplainer
 
-**Your coding agent explains code to you inside your editor, step by step, like a colleague sitting next to you.**
+**Your coding agent finds out what you are missing in the code, then shows you, step by step, in your editor.**
 
 ![How it works: ask for a tour, choose what matters to you, then play the tour in the editor](docs/images/how-it-works.gif)
 
@@ -10,9 +10,9 @@
 
 Coding agents write more and more of the code that you must approve, own and maintain. A diff shows which lines changed. It does not show what happened before, why that was not enough, or what could now go wrong. A summary in the chat tells you more, but far away from the code.
 
-cexplainer turns the explanation into a **tour**. Your agent opens the right files, points at the lines, and shows its words and diagrams beside the code they are about. So you can check each claim on the spot.
+What you need is not everything about the code, but what *you* are missing: the gap between what you believe about it and what you must know to do your job. That is what cexplainer closes, like a colleague sitting next to you.
 
-The goal is to close *your* gap: the distance between what you believe about the code and what you need to know to do your job.
+Your agent asks what matters to you, then writes a **tour**. It opens the right files, points at the lines, and shows its words and diagrams beside the code they are about. So you can check each claim on the spot.
 
 ## It asks before it explains
 
@@ -45,7 +45,7 @@ In the payment example from above, a new retry makes payments more reliable. It 
 
 You need VS Code 1.90 or later, Git, Node.js 20 or later, and Claude Code or Codex.
 
-1. **Download** [cexplainer-0.5.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.5.0.vsix).
+1. **Download** [cexplainer-0.6.0.vsix](https://github.com/hoaidv/cexplainer/raw/main/releases/cexplainer-0.6.0.vsix).
 2. **Install the plugin.** In VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and choose the file.
 3. **Teach your agent.** Open your project, run **cexplainer: Install Agent Instructions in This Project…** and tick the agents you use.
 4. **Ask.** Start a new agent session in that project and say *"Explain these changes as a tour."*
@@ -70,4 +70,9 @@ Something missing or unclear? Tell your agent. It changes the tour, and the tour
 - [User guide](docs/guide.md): setup, asking for tours, playing them, and fixing problems
 - [Product](docs/product.md): the problem, the goal, the principles and what may come next
 - [Architecture](docs/architecture.md): the parts, the decisions behind them, and how to develop
+- [Market](docs/market.md): how it compares with other products
 - [Aspects and structures](skills/explain-changes/aspects.md) and [the tour format](skills/explain-changes/format.md), as agents read them
+
+## License
+
+[MIT](LICENSE)

@@ -43,7 +43,7 @@ An agent knows the code but not the reader, and it cannot see the reader frown. 
 
 ## What it does today
 
-Version 0.5.0, for VS Code.
+Version 0.6.0, for VS Code.
 
 | Area | Included |
 |---|---|
@@ -76,4 +76,3 @@ These are ideas in rough order, not promises.
 
 - How do we measure whether a tour closed the gap, beyond the reader's impression?
 - Should tours be kept with the code, as a record of why it changed, or thrown away after reading?
-- The repository has no license yet.

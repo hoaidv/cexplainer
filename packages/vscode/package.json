@@ -1,10 +1,25 @@
 {
   "name": "cexplainer-vscode",
   "displayName": "cexplainer",
-  "description": "Guided tours of your code and changes, written by your coding agent",
-  "version": "0.5.0",
+  "description": "Your coding agent finds out what you are missing in the code, then shows you, step by step, in your editor",
+  "version": "0.6.0",
   "publisher": "hoaidv",
   "private": true,
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "keywords": [
+    "ai",
+    "agent",
+    "claude code",
+    "codex",
+    "code review",
+    "code tour",
+    "walkthrough",
+    "explain",
+    "onboarding",
+    "diff",
+    "diagram"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/hoaidv/cexplainer.git"
@@ -13,9 +28,9 @@
     "vscode": "^1.90.0"
   },
   "categories": [
+    "AI",
     "Education",
-    "Visualization",
-    "Other"
+    "Visualization"
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [

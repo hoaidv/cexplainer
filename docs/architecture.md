@@ -83,11 +83,12 @@ npm test
 npm run package
 ```
 
-The last command writes `packages/vscode/cexplainer.vsix`. The skill and the validator are bundled into it.
+The last command writes `packages/vscode/cexplainer.vsix`. The skill and the validator are bundled into it, with the licenses of the libraries they use.
 
 To release a version:
 
 1. Raise the version in both `package.json` files under `packages`.
 2. Run `npm install`, `npm test` and `npm run package`.
 3. Put the new file in `releases/` in place of the old one. `*.vsix` is ignored, so add it with `git add -f`.
-4. Update the download links in `README.md` and `docs/guide.md`.
+4. Update the download links in `README.md` and `docs/guide.md`, and the version in `docs/product.md`.
+5. Upload the same file at [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage). The page people see there is `packages/vscode/README.md`.
