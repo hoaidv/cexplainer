@@ -1,4 +1,9 @@
-# cexplainer
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.png">
+    <img src="docs/logo/logo-light.png" alt="cexplainer" width="354">
+  </picture>
+</h1>
 
 **Your coding agent finds out what you are missing in the code, then shows you, step by step, in your editor.**
 
