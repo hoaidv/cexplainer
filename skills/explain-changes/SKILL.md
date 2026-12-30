@@ -43,7 +43,7 @@ Send one short message **before writing anything**. The reader often cannot name
 3. **At most three questions**, only where the answer would change the tour. Offer choices, with your default first:
    - *Purpose*: deciding whether to approve, taking over the code, learning the system, or explaining it to others?
    - *Starting point*: how well do you know this area?
-   - *Shape*: the structure you propose, by name, and the one real alternative if there is one.
+   - *Shape*: the structure you propose, by name, and the one real alternative if there is one. For a flow through code, ask instead: high-level or detailed?
 
 "*Principle flow*: how do two phones end up with the same list, when both changed it offline?" is worth offering. So is "*Side effects*: can a customer pay twice, now that failed calls are sent again?" But "Architecture overview" and "Error handling" are not: they could be said about any code.
 
@@ -80,7 +80,7 @@ Each step:
 - Uses one concrete case, with real values where you can: "order 42, 30 €, the gateway times out", not "an error occurs".
 - Has a title that tells the story on its own: "One timeout used to lose the payment", not "pay.ts changes".
 - Stays under about 100 words. It sits between lines of code.
-- Has a `frame` when the reader must see the method around the lines, and the same frame as the step before while the story stays in that method. The code then stands still. To explain a whole method, use the structure *Go deep*, with notes under about 40 words.
+- Has a `frame` when the reader must see the method around the lines, and the same frame as the step before while the story stays in that method. The code then stands still. When the story moves from one method into another, follow *Go flow*: light the call first, then enter with `via`. To explain a whole method, use the structure *Go deep*, with notes under about 40 words.
 - Explains a term the first time it appears.
 - Is `"optional": true` if it is background this reader may already have. The rest must still make sense without it.
 
@@ -116,6 +116,7 @@ That proves that places exist, not that the explanation is right or good. So the
 - Does every aspect the reader chose get a clear answer?
 - **Could the reader now predict what happens in a case the tour does not show?** Pick one and try. If not, the gap is still open.
 - Can any step go?
+- In a flow, do the titles alone tell the trip, each starting where the last one ended?
 
 ## 6. Hand over
 

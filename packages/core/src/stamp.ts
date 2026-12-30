@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { locate, type Range } from "./anchor.js";
+import { locate, locateNear, type Range } from "./anchor.js";
 import type { Step, Tour } from "./format.js";
 import { partsOf } from "./frame.js";
 
@@ -20,18 +20,20 @@ export async function stampOf(
   const { frame } = step;
   // A step that explains its whole frame must notice a change between two parts of it.
   const whole = frame && (!step.focus.length || partsOf(step).length) ? [frame] : [];
-  const places = [...whole, ...step.focus]
-    .filter((f) => f.side === "after")
-    .map(({ file, symbol, text, to, occurrence }) => ({ file, symbol, text, to, occurrence }));
+  // A link with a note explains the code it leads to.
+  const linked = step.links.flatMap((l) => (l.code && l.note ? [l.code] : []));
+  const shown = [...whole, ...step.focus, ...linked].filter((f) => f.side === "after");
+  const places = shown.map(({ file, symbol, text, to, occurrence }) => ({ file, symbol, text, to, occurrence }));
   if (step.layout.type === "diff" && !step.focus.length) places.push({ file: step.layout.file } as (typeof places)[number]);
   if (!places.length) return undefined;
   const code: string[] = [];
-  for (const place of places) {
+  for (const [i, place] of places.entries()) {
     const source = await read(place.file);
     if (source === undefined) return undefined;
-    const area = frame && locate(source, frame);
-    if (area?.error !== undefined) return undefined;
-    const { range } = locate(source, place, area?.range);
+    const around = frame?.file === place.file && frame.side === "after" ? locate(source, frame) : undefined;
+    if (around?.error !== undefined) return undefined;
+    const find = linked.includes(shown[i] as (typeof linked)[number]) ? locateNear : locate;
+    const { range } = find(source, place, around?.range);
     if (!range) return undefined;
     code.push(normalize(source, place.symbol || place.text ? range : undefined));
   }

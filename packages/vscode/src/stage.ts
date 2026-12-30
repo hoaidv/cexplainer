@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { carryLine, dimmed, linkSide, locate, partAt, partsOf, scrollFor, type Focus, type Range, type Span, type Step, type Tour } from "../../core/src/index.js";
+import { carryLine, dimmed, linkSide, locate, locateNear, partAt, partsOf, scrollFor, type Focus, type Range, type Span, type Step, type Tour } from "../../core/src/index.js";
 import { diffUri, sideExists, sideUri } from "./documents.js";
 import { CHANGED, pageHtml, placeOf, type PageMessage } from "./html.js";
 
@@ -15,6 +15,19 @@ export interface Scene {
   last: boolean;
   /** The step's code is no longer what it was when the tour was checked. */
   changed: boolean;
+  /** Title of the step the reader came from when they followed a link or the path. */
+  back?: string;
+}
+
+/** What the reader does on stage, for the player to act on. */
+export interface Reader {
+  /** Picks a part, either in the code or on the page beside it. */
+  onPart(part: number, inCode: boolean): void;
+  /** Follows a link or the path to another step. */
+  onStep(id: string): void;
+  onBack(): void;
+  /** Asks for the current step to be set up again. */
+  onShow(): void;
 }
 
 interface Place {
@@ -28,6 +41,8 @@ interface Frame {
   uri: vscode.Uri;
   range: vscode.Range;
   parts: vscode.Range[];
+  /** What is lit when no part or link is. */
+  places: Place[];
 }
 
 /** Where an explanation opens, and what it says. The first of a step is the main one. */
@@ -85,9 +100,10 @@ export class Stage implements vscode.Disposable {
 
   /** The step on stage whose code could not be found, so that it has no parts to walk through. */
   private broken: Step | undefined;
+  /** The link whose code is lit, from 1. 0 for none. */
+  private link = 0;
 
-  /** onPart is called when the reader picks a part, either in the code or on the page beside it. */
-  constructor(private readonly onPart: (part: number, inCode: boolean) => void) {}
+  constructor(private readonly reader: Reader) {}
 
   isBroken(step: Step): boolean {
     return this.broken === step;
@@ -109,7 +125,7 @@ export class Stage implements vscode.Disposable {
     if (!isCurrent()) return;
     const frame: Frame | undefined =
       typeof around === "object" && !problems.length
-        ? { uri: around.uri, range: around.range, parts: partsOf(step).length ? places.map((p) => p.range) : [] }
+        ? { uri: around.uri, range: around.range, ...(partsOf(step).length ? { parts: places.map((p) => p.range), places: [] } : { parts: [], places }) }
         : undefined;
     // Sizes the reader gave the panes last from one frame to the next.
     const arranged = !!this.frame && !!frame && vscode.window.tabGroups.all.length > 1;
@@ -141,7 +157,15 @@ export class Stage implements vscode.Disposable {
     } else if (frame) {
       if (!arranged) await arrangeGroups(2, "columns", [0.58, 0.42]);
       if (!isCurrent()) return;
-      await vscode.window.showTextDocument(frame.uri, { viewColumn: vscode.ViewColumn.One, preview: false });
+      // Known before the file opens, so that it is dimmed from the first moment.
+      this.places = frame.places;
+      this.frame = frame;
+      await vscode.window.showTextDocument(frame.uri, {
+        viewColumn: vscode.ViewColumn.One,
+        preview: false,
+        // Without this, the top of the file would flash by first.
+        ...(this.frameEditor() ? {} : { selection: this.openingAt(frame, scene.part) }),
+      });
       open(`${frame.uri}@1`);
     } else {
       const uris = [...new Map(places.map((p) => [p.uri.toString(), p.uri])).values()];
@@ -189,6 +213,15 @@ export class Stage implements vscode.Disposable {
     return true;
   }
 
+  /** Where to open a file so that its frame needs no further scrolling: editors put this line in the middle. */
+  private openingAt({ range, parts, places }: Frame, part: number): vscode.Range {
+    const height = Math.max(0, ...vscode.window.visibleTextEditors.map((e) => linesIn(shownLines(e))));
+    const { startLine, endLine } = span(range);
+    const lit = parts[part - 1] ?? places[0]?.range ?? range;
+    const line = endLine - startLine + 5 < height ? Math.floor((startLine + endLine) / 2) : lit.start.line;
+    return new vscode.Range(line, 0, line, 0);
+  }
+
   private frameEditor(): vscode.TextEditor | undefined {
     return vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === this.frame?.uri.toString());
   }
@@ -197,18 +230,51 @@ export class Stage implements vscode.Disposable {
   private light({ part, step }: Scene, byPointing = false): void {
     const { frame } = this;
     if (!frame) return;
-    if (frame.parts.length) {
-      const range = frame.parts[part - 1];
-      this.places = range ? [{ uri: frame.uri, range, focus: partsOf(step)[part - 1]! }] : [];
-    }
+    this.link = 0;
+    const range = frame.parts[part - 1];
+    this.places = range ? [{ uri: frame.uri, range, focus: partsOf(step)[part - 1]! }] : frame.places;
     this.paint();
+    if (!byPointing) this.scrollTo(this.places[0]?.range ?? frame.range, frame.range);
+  }
+
+  /** Brings lit lines of the frame's file into view, if they are not. */
+  private scrollTo(lit: vscode.Range, around: vscode.Range): void {
     const editor = this.frameEditor();
-    if (!editor || byPointing) return;
-    const lit = this.places[0]?.range ?? frame.range;
+    if (!editor) return;
     const start = new vscode.Position(lit.start.line, 0);
     editor.selection = new vscode.Selection(start, start);
-    const line = scrollFor(shownLines(editor), span(frame.range), span(lit));
+    const line = scrollFor(shownLines(editor), span(around), span(lit));
     if (line !== undefined) editor.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.AtTop);
+  }
+
+  /** Follows a link: to its step, or to its code, which stays beside the text. Selecting it again returns. */
+  private async followLink(n: number): Promise<void> {
+    const { scene, frame } = this;
+    const link = scene?.step.links[n - 1];
+    if (!scene || !link) return;
+    if (link.step) return this.reader.onStep(link.step);
+    if (n === this.link) {
+      if (!this.move(scene, false)) this.reader.onShow();
+      return;
+    }
+    const { root, tour, step } = scene;
+    const code = link.code!;
+    const isNear = step.frame?.file === code.file && step.frame.side === code.side;
+    const place = await this.find(root, tour, code, isNear ? frame?.range : undefined, locateNear);
+    if (this.scene !== scene) return;
+    if (typeof place === "string") {
+      void vscode.window.showWarningMessage(place);
+      return;
+    }
+    this.link = n;
+    if (frame && this.frameEditor() && place.uri.toString() === frame.uri.toString()) {
+      this.places = [place];
+      this.paint();
+      this.scrollTo(place.range, frame.range.contains(place.range) ? frame.range : place.range);
+    } else {
+      await this.openBeside(place);
+    }
+    this.tellPage();
   }
 
   /** The reader put the cursor somewhere. Moves of our own have no such kind. */
@@ -218,7 +284,7 @@ export class Stage implements vscode.Disposable {
     if (!frame || !scene || (kind !== Mouse && kind !== Keyboard)) return;
     if (textEditor.document.uri.toString() !== frame.uri.toString()) return;
     const part = partAt(frame.parts.map(span), selections[0]!.active.line);
-    if (part && part !== scene.part) this.onPart(part, true);
+    if (part && (part !== scene.part || this.link)) this.reader.onPart(part, true);
   }
 
   /** Corrects what the page says about the reader's place, once the stage knows that a step is broken. */
@@ -228,18 +294,18 @@ export class Stage implements vscode.Disposable {
     this.tellPage();
   }
 
-  /** Tells the page of a frame where the reader is, without loading it again. */
+  /** Tells the page where the reader is, without loading it again. */
   private tellPage(): void {
-    if (this.scene?.step.frame) void this.page?.webview.postMessage(placeOf(this.scene));
+    if (this.scene) void this.page?.webview.postMessage({ ...placeOf(this.scene), link: this.link });
   }
 
-  private async find(root: vscode.Uri, tour: Tour, focus: Focus, within?: vscode.Range): Promise<Place | string> {
+  private async find(root: vscode.Uri, tour: Tour, focus: Focus, within?: vscode.Range, look = locate): Promise<Place | string> {
     try {
       if (!(await sideExists(root, tour, focus.side, focus.file)))
         return `${focus.file} does not exist ${focus.side} the change.`;
       const uri = sideUri(root, tour, focus.side, focus.file);
       const document = await vscode.workspace.openTextDocument(uri);
-      const found = locate(document.getText(), focus, within && toCore(within));
+      const found = look(document.getText(), focus, within && toCore(within));
       if (found.error !== undefined) return `${found.error} in ${focus.file}.`;
       const { startLine, startChar, endLine, endChar } = found.range;
       return { uri, focus, range: new vscode.Range(startLine, startChar, endLine, endChar) };
@@ -270,9 +336,12 @@ export class Stage implements vscode.Disposable {
       this.page.onDidDispose(() => (this.page = undefined));
       this.page.webview.onDidReceiveMessage((message: PageMessage) => {
         if (message === "ready") this.tellPage();
-        else if (typeof message === "object" && "part" in message) this.onPart(message.part, false);
-        else if (typeof message === "object") void this.follow(message);
-        else void vscode.commands.executeCommand(`cexplainer.${message}`);
+        else if (message === "back") this.reader.onBack();
+        else if (typeof message !== "object") void vscode.commands.executeCommand(`cexplainer.${message}`);
+        else if ("part" in message) this.reader.onPart(message.part, false);
+        else if ("link" in message) void this.followLink(message.link);
+        else if ("step" in message) this.reader.onStep(message.step);
+        else void this.follow(message);
       });
     } else {
       this.page.reveal(column, true);
@@ -300,6 +369,13 @@ export class Stage implements vscode.Disposable {
       void vscode.window.showWarningMessage(place);
       return;
     }
+    this.link = 0;
+    await this.openBeside(place);
+    this.tellPage();
+  }
+
+  /** Opens code next to the page that asked for it. */
+  private async openBeside(place: Place): Promise<void> {
     // On a full page the visual sits in the first column, so make room beside it.
     const column = this.page?.viewColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One;
     this.toured.add(`${place.uri}@${column}`);
@@ -371,6 +447,7 @@ export class Stage implements vscode.Disposable {
   private clear(): void {
     this.scene = undefined;
     this.frame = undefined;
+    this.link = 0;
     this.threads.forEach((t) => t.dispose());
     this.threads = [];
     this.places = [];
@@ -412,6 +489,8 @@ function shownLines({ visibleRanges }: vscode.TextEditor): Span | undefined {
   const [first, last] = [visibleRanges[0], visibleRanges.at(-1)];
   return first && last && { startLine: first.start.line, endLine: last.end.line };
 }
+
+const linesIn = (shown: Span | undefined) => (shown ? shown.endLine - shown.startLine + 1 : 0);
 
 /** A numbered dot. Gutter icons are images, so they cannot take their colors from the theme. */
 function numberMark(n: number): vscode.TextEditorDecorationType {

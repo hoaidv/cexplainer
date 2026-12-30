@@ -32,9 +32,10 @@ class Book implements vscode.WebviewViewProvider {
   private receive(message: BookMessage): unknown {
     if (message === "tours" || message === "back") return this.browse(message === "tours");
     if (message === "essentials") return this.player.toggleEssentials();
+    if (message === "return") return this.player.back();
     if (typeof message === "string")
       return vscode.commands.executeCommand(`cexplainer.${message === "install" ? "installInstructions" : message}`);
-    if ("step" in message) return this.player.goTo(message.step);
+    if ("step" in message) return this.player.pick(message.step);
     return vscode.commands.executeCommand("cexplainer.start", vscode.Uri.parse(message.tour, true));
   }
 

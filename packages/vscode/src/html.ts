@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import MarkdownIt from "markdown-it";
-import { drawVisual, partsOf, VISUAL_CSS, type Change, type CodeLink, type Staleness, type Step, type Tour } from "../../core/src/index.js";
+import { drawVisual, inFlow, partsOf, pathOf, VISUAL_CSS, type Change, type CodeLink, type Staleness, type Step, type Tour } from "../../core/src/index.js";
 import type { Entry } from "./library.js";
 
 // Tours may come from someone else's repository: raw HTML stays off and only our script may run.
@@ -102,7 +102,16 @@ if (canvas) {
 const FRAME_STYLE = `
 body { padding: 16px 16px 0; }
 h1 { font-size: 1.4em; margin-bottom: 12px; }
-nav.text { position: sticky; bottom: 0; margin-top: 16px; padding: 10px 0; background: var(--vscode-editor-background); }
+nav.text { position: sticky; bottom: 0; margin-top: 16px; padding: 10px 0; background: var(--vscode-editor-background); }`;
+
+/** Where the reader is, and what they can pick. */
+const PARTS_STYLE = `
+.path { display: flex; flex-wrap: wrap; list-style: none; margin: 10px 0 0; padding: 0; font-family: var(--vscode-editor-font-family); font-size: .92em; }
+.path li:not(:last-child)::after { content: "›"; margin: 0 7px; color: var(--vscode-descriptionForeground); }
+.path [aria-current] { font-weight: 600; }
+.crumb { border: 0; padding: 0; color: var(--vscode-textLink-foreground); background: none; }
+.crumb:hover { background: none; text-decoration: underline; }
+.links p { margin: 2px 0 0; }
 .parts { list-style: none; margin: 16px -8px 0; padding: 0; }
 .parts > li { display: flex; gap: 10px; padding: 8px; border-left: 3px solid transparent; cursor: pointer; scroll-margin: 16px 0 64px; }
 .parts > li:hover { background: var(--vscode-list-hoverBackground); }
@@ -123,9 +132,10 @@ export interface Page {
   /** False when the explanation is shown beside code, and this page only holds the visual. */
   withBody: boolean;
   changed: boolean;
+  back?: string;
 }
 
-export type PageMessage = "next" | "previous" | "ready" | { part: number } | { open: CodeLink; change?: Change };
+export type PageMessage = "next" | "previous" | "ready" | "back" | { part: number } | { link: number } | { step: string } | { open: CodeLink; change?: Change };
 
 const VIEW_NAMES = { before: "Before the change", after: "After the change", both: "" };
 
@@ -155,12 +165,14 @@ export function placeOf({ tour, step, part, position, first, last }: Place) {
 /** Moves the light from part to part without loading the page again. */
 const FOLLOW = `
 window.addEventListener("message", ({ data }) => {
-  for (const item of document.querySelectorAll("[data-part]")) {
-    if (Number(item.dataset.part) !== data.part) { item.removeAttribute("aria-current"); continue; }
+  for (const item of document.querySelectorAll("[data-part], [data-link]")) {
+    // Only one light at a time: a link takes it from the part.
+    const isLit = item.dataset.link ? Number(item.dataset.link) === data.link : !data.link && Number(item.dataset.part) === data.part;
+    if (!isLit) { item.removeAttribute("aria-current"); continue; }
     item.setAttribute("aria-current", "true");
     item.scrollIntoView({ block: "nearest" });
   }
-  if (!data.part) scrollTo(0, 0);
+  if (!data.part && !data.link) scrollTo(0, 0);
   document.querySelector(".position").textContent = data.at;
   document.querySelector("[data-go=previous]").disabled = data.first;
   document.querySelector("[data-go=next]").disabled = data.last;
@@ -175,6 +187,24 @@ function partsHtml({ step, part }: Page): string {
   return items.length ? `<ol class="parts">${items.join("")}</ol>` : "";
 }
 
+function linksHtml({ step }: Page): string {
+  const items = step.links.map(
+    ({ label, note, step: to }, i) => `<li data-link="${i + 1}" ${message({ link: i + 1 })}>
+<button class="part" aria-label="${escape(`${label}: ${to ? "go to its step" : "show its code"}`)}">${to ? "→" : "›"}</button><div><strong>${escape(label)}</strong>${note ? markdown.render(note) : ""}</div></li>`,
+  );
+  return items.length ? `<ul class="parts links">${items.join("")}</ul>` : "";
+}
+
+/** The calls that lead here. Each is a way back to where it was made. */
+function pathHtml({ tour, step }: Page): string {
+  const path = pathOf(tour, step);
+  if (path.length < 2 && !inFlow(tour, step)) return "";
+  const crumbs = path.map(({ label, step: to }) =>
+    to ? `<li><button class="crumb" title="Go back to this call" ${message({ step: to })}>${escape(label)}</button></li>` : `<li aria-current="location">${escape(label)}</li>`,
+  );
+  return crumbs.length ? `<nav aria-label="Calls that lead here"><ol class="path">${crumbs.join("")}</ol></nav>` : "";
+}
+
 /** What a step shows outside the code: its text, its visual, or both. */
 export function pageHtml(page: Page): string {
   const { step, first, last, problems, withBody, changed } = page;
@@ -184,11 +214,14 @@ export function pageHtml(page: Page): string {
       ? `<div class="notice" role="status"><strong>${CHANGED}</strong> Read what follows with care.</div>`
       : "";
   const framed = !!step.frame;
+  const follows = framed || step.links.length > 0;
   const text = `<div class="position">${escape(placeOf(page).at)}</div>
+${pathHtml(page)}
 <h1>${escape(step.title)}</h1>
 ${notice}
 ${markdown.render(step.body)}
-${partsHtml(page)}`;
+${partsHtml(page)}
+${linksHtml(page)}`;
   return documentHtml(
     `${BUTTONS}
 body { padding: ${withBody ? "32px 24px 48px" : "0 16px 24px"}; font-size: 14px; line-height: 1.6; }
@@ -201,14 +234,16 @@ pre { padding: 12px; overflow-x: auto; background: var(--vscode-textCodeBlock-ba
 table { border-collapse: collapse; display: block; overflow-x: auto; }
 th, td { text-align: left; vertical-align: top; padding: 6px 12px; border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border)); }
 nav.text { display: flex; gap: 8px; margin-top: 32px; }
+.back { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+${follows ? PARTS_STYLE : ""}
 ${framed ? FRAME_STYLE : ""}
 ${VISUAL_STYLE}`,
     `<main>
 ${withBody ? `<div class="text">${text}</div>` : ""}
 ${visualHtml(page)}
-${withBody ? `<nav class="text"><button data-go="previous" ${message("previous")} ${first ? "disabled" : ""}>Previous</button><button data-go="next" class="primary" ${message("next")} ${last ? "disabled" : ""}>Next</button></nav>` : ""}
+${withBody ? `<nav class="text"><button data-go="previous" ${message("previous")} ${first ? "disabled" : ""}>Previous</button><button data-go="next" class="primary" ${message("next")} ${last ? "disabled" : ""}>Next</button>${page.back ? `<button class="back" ${message("back")}>← Back to ${escape(page.back)}</button>` : ""}</nav>` : ""}
 </main>`,
-    framed ? `${ZOOM}${FOLLOW}` : ZOOM,
+    withBody ? `${ZOOM}${FOLLOW}` : ZOOM,
   );
 }
 
@@ -219,9 +254,10 @@ export interface BookState {
   essentials: boolean;
   hasPrevious: boolean;
   hasNext: boolean;
+  back?: string;
 }
 
-export type BookMessage = "start" | "next" | "previous" | "essentials" | "install" | "tours" | "back" | { step: string } | { tour: string };
+export type BookMessage = "start" | "next" | "previous" | "essentials" | "install" | "tours" | "back" | "return" | { step: string } | { tour: string };
 
 export const CHANGED = "This code has changed since the explanation was written.";
 
@@ -322,6 +358,7 @@ export function bookHtml(state: BookState, staleness: Staleness | undefined, tou
 <button ${message("previous")} ${state.hasPrevious ? "" : "disabled"}>Previous</button>
 <button class="primary" ${message("next")} ${state.hasNext ? "" : "disabled"}>Next</button>
 </div>
+${state.back ? `<button class="wide" ${message("return")}>← Back to ${escape(state.back)}</button>` : ""}
 ${hasOptional ? `<button class="wide" ${message("essentials")}>${essentials ? "Show every step" : "Just the essentials"}</button>` : ""}
 ${stale.length ? `<details class="stale"><summary>The code has moved on</summary>${stale.map((s) => `<div>${escape(s)}.</div>`).join("")}${files.length ? `<ul>${files.join("")}${more > 0 ? `<li class="muted">and ${more} more</li>` : ""}</ul>` : ""}<p>Ask your agent to update this tour.</p></details>` : ""}
 ${chapters}

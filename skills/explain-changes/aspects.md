@@ -65,12 +65,28 @@ A good first guess at what to recommend:
 *Weak when* the change has no effect outside the code. Do not invent one.
 
 **Overview flow.** For seeing the path before its details. Also called a technical slice.
-1. The entry point, and what triggers it. 2. Each stop in turn: what it receives, decides and passes on. 3. The branches, and which one this case takes. 4. The bottom: storage or an outside service. 5. The way back, errors included. A `sequence` with a moving `highlight` fits well.
+1. The entry point, and what triggers it. 2. Each stop in turn: what it receives, decides and passes on. 3. The branches, and which one this case takes. 4. The bottom: storage or an outside service. 5. The way back, errors included. Write it as a *Go flow* chapter, below. A `sequence` with a moving `highlight` fits well before it, as the overview.
 *Weak when* one path is not typical. Say what others do differently.
+
+**Go flow.** How to walk through code without losing the reader, for an overview flow, or for the code part of a business flow. Use a chapter with `"flow": true`. The reader must never have to look around for where a call went or came from. So take one step per move:
+
+| Move | The step shows | Its title sounds like |
+|---|---|---|
+| Arrive | The whole entry point, or the check it starts with | "This is the entry point" |
+| Look | The next block that matters in the same frame | "First, may this user pay?" |
+| Call | The call, still in the caller, and what is passed | "Then it enters the payment flow" |
+| Enter | The whole callee, with `via`, and its two or three stages | "The payment flow begins here" |
+| Branch | The call or condition, with a link for each outcome | "The gateway can answer in three ways" |
+| Return | The caller again, where the result is used | "Back at the entry point, the result becomes the answer" |
+
+Read only the titles, one after another: they must tell the whole trip. Each starts where the last one ended. Never put *call* and *enter* in one step, and never end inside: return to where it started, or say that nothing comes back.
+
+The reader chooses how much they see. **High-level** enters only frames that decide or change something, about 5 to 9 steps, and says in the body what a call it does not enter does. **Detailed** enters every frame of our own code on the path, and has a *look* for each block that decides something. Both keep every handover. Neither spells out each line: when one method deserves that, end its visit with a *Go deep* step in the same frame. Skip logging, conversions and getters.
+*Weak when* events, queues or callbacks connect the parts. Light the place that sends, then enter the one that receives, and say in the body what connects them. When most of it is like that, a `sequence` tells it better.
 
 **Principle flow.** For the idea behind the code.
 1. The problem in one sentence, and why the obvious solution fails: "Sending the whole list would erase what the other phone changed." 2. The idea in two or three sentences, without names from the code. 3. The essential steps, in the order in which they matter. For each: what happens and why the idea needs it, who holds what afterwards, where it lives, how it is built, and what would break without it. "How it is built" names the real thing: the algorithm, library, format or data structure, the setting that matters, and what that choice gives. "A heap ordered by due time, so the next job is always on top" says it. "It keeps the jobs in order" does not. 4. The whole once more, in one picture. 5. What the idea does not protect against.
-Skip the calls, checks and conversions between the steps, however much code they take. A `sequence` of who holds and sends what fits well: name what travels ("the changes since Monday"), not the method. The reader must already know the places, so begin with one short overview step if they do not. *Weak when* you cannot say the idea without naming a class. Then it is an overview flow.
+Skip the calls, checks and conversions between the steps, however much code they take. So it is not a *Go flow* chapter. A `sequence` of who holds and sends what fits well: name what travels ("the changes since Monday"), not the method. The reader must already know the places, so begin with one short overview step if they do not. *Weak when* you cannot say the idea without naming a class. Then it is an overview flow.
 
 **Go deep.** For one method or block that the reader must know well, because they will change it, approve it line by line, or do not trust it.
 One step with a `frame` around the method and a part for each piece of `focus`.

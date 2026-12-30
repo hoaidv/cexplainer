@@ -41,7 +41,11 @@ function makeTour(strict: boolean) {
     note: nonBlank.optional().describe("Short Markdown note shown at this place."),
   }).refine((f) => !f.to || f.text, "to needs text");
 
-  const frame = object({ ...place, side: z.enum(["before", "after"]).default("after") })
+  const frame = object({
+    ...place,
+    side: z.enum(["before", "after"]).default("after"),
+    name: nonBlank.optional().describe("What the path calls it, such as POST /pay. Defaults to symbol, or the first line of text."),
+  })
     .refine((f) => f.symbol || f.text, "needs symbol or text")
     .refine((f) => !f.to || f.text, "to needs text")
     .optional()
@@ -56,6 +60,17 @@ function makeTour(strict: boolean) {
     .refine((f) => !f.to || f.text, "to needs text")
     .optional()
     .describe("Code to open on click. side defaults to before for removed parts and to after otherwise.");
+
+  const link = object({
+    label: nonBlank.describe("The case, in a few words, such as Declined."),
+    note: nonBlank.optional().describe("What happens then. Short Markdown."),
+    step: id.optional().describe("Step to go to."),
+    code: object({ ...place, side: z.enum(["before", "after"]).default("after") })
+      .refine((f) => f.symbol || f.text, "needs symbol or text")
+      .refine((f) => !f.to || f.text, "to needs text")
+      .optional()
+      .describe("Code to light. Looked up in the frame first, then in the whole file."),
+  }).refine((l) => !l.step !== !l.code, "needs either step or code");
 
   const node = object({
     id,
@@ -131,6 +146,9 @@ function makeTour(strict: boolean) {
       .default({ type: "code", arrange: "columns" })
       .describe("code opens one pane per file in focus. diff shows one file before and after."),
     frame,
+    via: id
+      .optional()
+      .describe("Id of the earlier step that lights the call which leads into this frame. Steps that stay in a frame need no via."),
     focus: z
       .array(focus)
       .max(MAX_PARTS)
@@ -138,6 +156,11 @@ function makeTour(strict: boolean) {
       .describe(
         "Places to highlight, up to 6. The body is shown at the first. None makes a full-page text step. In a frame, up to 20: with notes, the reader walks through them one by one.",
       ),
+    links: z
+      .array(link)
+      .max(6)
+      .default([])
+      .describe("Places the story can go from here, such as one for each answer of a call. Needs a frame, or a step without focus."),
     visual: object({
       id: id.describe("A key of visuals."),
       view: z.enum(["before", "after", "both"]).default("both").describe("both marks what was added, removed and changed."),
@@ -158,7 +181,18 @@ function makeTour(strict: boolean) {
       after: ref.default("worktree").describe("worktree (files on disk) or a commit."),
     }).default({ after: "worktree" }),
     visuals: z.record(id, visual).default({}).describe("Diagrams by id. Several steps can show the same one."),
-    chapters: z.array(object({ title: nonBlank, steps: z.array(step).min(1) })).min(1),
+    chapters: z
+      .array(
+        object({
+          title: nonBlank,
+          flow: z
+            .boolean()
+            .default(false)
+            .describe("The steps follow calls through the code. The validator then checks that no step jumps without showing how it got there."),
+          steps: z.array(step).min(1),
+        }),
+      )
+      .min(1),
     minor: z
       .array(
         object({ ...place, side: z.enum(["before", "after"]).default("after"), reason: nonBlank }).refine(
@@ -178,12 +212,29 @@ function makeTour(strict: boolean) {
     for (const [name, v] of Object.entries(tour.visuals))
       for (const { path, message } of visualProblems(v)) ctx.addIssue({ code: "custom", path: ["visuals", name, ...path], message });
     const seen = new Set<string>();
+    const all = tour.chapters.flatMap((c) => c.steps);
     tour.chapters.forEach((chapter, c) =>
       chapter.steps.forEach((s, i) => {
         const path = ["chapters", c, "steps", i];
         if (seen.has(s.id)) ctx.addIssue({ code: "custom", path: [...path, "id"], message: `"${s.id}" is used twice` });
         seen.add(s.id);
-        const needsBefore = s.layout.type === "diff" || s.frame?.side === "before" || s.focus.some((f) => f.side === "before");
+        const needsBefore =
+          s.layout.type === "diff" || [s.frame, ...s.focus, ...s.links.map((l) => l.code)].some((f) => f?.side === "before");
+        if (s.via) {
+          const call = all.find((x) => x.id === s.via);
+          const message = !s.frame
+            ? "needs a frame to lead into"
+            : !call || !seen.has(call.id) || call.id === s.id
+              ? `"${s.via}" is not an earlier step`
+              : (!call.frame || !call.focus.length) && `${s.via} must have a frame, and the call in its focus`;
+          if (message) ctx.addIssue({ code: "custom", path: [...path, "via"], message });
+        }
+        if (s.links.length && !s.frame && (s.focus.length || s.layout.type === "diff"))
+          ctx.addIssue({ code: "custom", path: [...path, "links"], message: "need a frame, or a step without focus" });
+        s.links.forEach((l, n) => {
+          if (l.step && (l.step === s.id || !all.some((x) => x.id === l.step)))
+            ctx.addIssue({ code: "custom", path: [...path, "links", n, "step"], message: `there is no other step "${l.step}"` });
+        });
         if (needsBefore && !tour.versions.before)
           ctx.addIssue({ code: "custom", path, message: "shows the code before the change, so versions.before is needed" });
         const { frame } = s;

@@ -50,6 +50,7 @@
 | `symbol` + `text` | `text` inside that declaration |
 | only `file` | Opens the file at the top |
 
+- `to` ends at its first match after `text`. A lone `}` often comes too early, so quote the last line that says something.
 - `side` is `"after"` (default) or `"before"`.
 - If something matches more than once, quote more code, add `symbol`, or set `occurrence` (from 1).
 - `symbol` goes by the shape of the code and can miss unusual declarations. Use `text` then.
@@ -76,6 +77,36 @@
 - **Without notes**, all places are lit at once, up to 20. Without `focus`, the whole frame is lit.
 - When steps in a row stay in one method, give them the same frame. Then only the light moves.
 - Not with a diff. A `visual` goes under the text.
+- `"name": "POST /pay"` is what the path calls the frame. Without it, that is `symbol`, or the first line of `text`.
+
+**flow, via and links.** For following calls through the code. Set `"flow": true` on the chapter, and give every step with code a `frame`:
+
+```json
+{
+  "title": "Paying for an order",
+  "flow": true,
+  "steps": [
+    { "id": "call-pay", "title": "Then it enters the payment flow", "body": "…",
+      "frame": { "file": "src/checkout.ts", "symbol": "checkout", "name": "POST /pay" },
+      "focus": [{ "file": "src/checkout.ts", "text": "await payments.pay(order, user)" }] },
+    { "id": "pay", "title": "The payment flow begins here", "body": "…",
+      "frame": { "file": "src/payments.ts", "symbol": "PaymentFlow.pay" }, "via": "call-pay" },
+    { "id": "ask-gateway", "title": "It asks the gateway for the money", "body": "The answer decides what happens next.",
+      "frame": { "file": "src/payments.ts", "symbol": "PaymentFlow.pay" },
+      "focus": [{ "file": "src/payments.ts", "text": "await this.gateway.charge(order.total, key)" }],
+      "links": [
+        { "label": "Declined", "note": "The reason goes back to the customer.", "code": { "file": "src/payments.ts", "text": "if (res.declined) {", "to": "reason: res.code };" } },
+        { "label": "No answer", "note": "The order is queued and tried again.", "step": "retry-queue" }
+      ] }
+  ]
+}
+```
+
+- `via` is the `id` of the earlier step that lights the call into this frame. Give it only when the story *enters* a frame. The reader sees the path, `POST /pay › PaymentFlow.pay`, and can go back to each call.
+- Steps that stay in a frame, or go back to one the path came through, need no `via`.
+- `links`, up to 6, are the places the story can go from here, such as one for each answer of a call. Each has a `label`, a short `note`, and either `code`, which lights up beside the text, or `step`. Code is looked up in the frame first, then in the whole file. A link with a note counts as explaining its code.
+- Links also work in a step without `focus`, for example as a table of contents.
+- The check fails when a step of a flow jumps to a frame without `via`, enters from a call that is not on the path of the step before, or enters from a step that is `optional` when it is not.
 
 **layout.** Optional.
 

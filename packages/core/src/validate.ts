@@ -1,4 +1,5 @@
-import { locate, type Range } from "./anchor.js";
+import { locate, locateNear, type Range } from "./anchor.js";
+import { roughSpots } from "./flow.js";
 import { isVisible, linkSide, parseTour, visualParts, type Side, type Tour } from "./format.js";
 import { partsOf, without } from "./frame.js";
 import { changedFiles, readSide, requireCommit, type ChangedFile, type Hunk } from "./git.js";
@@ -77,7 +78,10 @@ async function examine(root: string, tour: Tour): Promise<Examined> {
     if (ref && ref !== "worktree" && !/^[0-9a-f]{40,64}$/.test(ref))
       warnings.push(`versions.${name}: "${ref}" can point at another commit later. Use the full commit hash`);
 
+  errors.push(...roughSpots(tour));
   const steps = tour.chapters.flatMap((c) => c.steps);
+  /** The lines each step lights, to see whether a call is among them. */
+  const lit = new Map<string, string>();
   try {
     for (const ref of [before, after]) if (ref && ref !== "worktree") await requireCommit(root, ref);
     for (const step of steps) {
@@ -129,6 +133,22 @@ async function examine(root: string, tour: Tour): Promise<Examined> {
         }
         shown.push({ file: focus.file, side: focus.side, range: focus.text || focus.symbol ? found.range : undefined });
         parts.push(found.range);
+        const lines = text.split(/\r?\n/).slice(found.range.startLine, found.range.endLine + 1);
+        lit.set(step.id, [lit.get(step.id), ...lines].join("\n"));
+      }
+      const callee = frame?.symbol?.split(/::|\.|#/).at(-1);
+      if (step.via && callee && lit.has(step.via) && !lit.get(step.via)!.includes(callee))
+        warnings.push(`${step.id}: the code that ${step.via} lights does not mention ${callee}. If the call is indirect, say in the body how it gets here`);
+      for (const [i, { code, note }] of step.links.entries()) {
+        if (!code) continue;
+        const text = await read(code.side, code.file);
+        const near = frame?.file === code.file && frame.side === code.side ? area : undefined;
+        const found = text === undefined ? undefined : locateNear(text, code, near);
+        if (!found?.range) {
+          const error = found ? `${found.error} in ${code.file} (${code.side})` : `${code.file} does not exist ${code.side} the change`;
+          errors.push(`${step.id}: link ${i + 1}: ${error}`);
+          missing.add(step.id);
+        } else if (note) shown.push({ file: code.file, side: code.side, range: found.range });
       }
       if (area && partsOf(step).length && parts.length === step.focus.length) {
         step.focus.forEach((f, i) => {

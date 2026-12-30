@@ -41,6 +41,14 @@ export function locate(source: string, query: Query, frame?: Range): Located {
   return { range: { ...start.range, endLine: end.endLine, endChar: end.endChar } };
 }
 
+/** Like locate, but looks inside the frame first and then in the whole file. */
+export function locateNear(source: string, query: Query, frame?: Range): Located {
+  const inside = frame && locate(source, query, frame);
+  if (inside?.range) return inside;
+  const anywhere = locate(source, query);
+  return anywhere.range ? anywhere : (inside ?? anywhere);
+}
+
 /**
  * The line of the new version where an explanation of an old line belongs:
  * just below the old code, going by the nearest line that both versions have.

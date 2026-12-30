@@ -34,6 +34,7 @@ Say what you want in your own words, or type `/explain-changes` in Claude Code.
 - *"I need to approve this branch. What should worry me?"*
 - *"Show me the business flow of a refund."*
 - *"Walk one request through all the layers."*
+- *"Go through the payment flow, high-level, from the entry point to the answer."*
 - *"Why did this fail, and what fixes it?"*
 - *"Explain the architecture of this service with C4."*
 - *"Go deep into `charge`, part by part."*
@@ -83,6 +84,8 @@ When a tour is written, VS Code offers to start it. You can also pick one in the
 | Finish | **cexplainer: End Tour**. This closes the tabs the tour opened and leaves yours |
 
 **Some steps go deep into one method.** The method stays where it is, the rest is dimmed, and the explanation opens beside it, in numbered parts. Next and Previous move from part to part. You can also select a part, or put the cursor in the code to find the part that explains it. Drag the border between the two if you need more room.
+
+**A flow follows the calls.** Above the text, a path such as `POST /pay › PaymentFlow.pay` shows how the story got here. Select a name in it to go back to that call. Where the story can go several ways, such as after an answer from another system, select a case to light its code or to go to its step. **← Back to …** then brings you to where you were. You can ask for a high-level or a detailed flow.
 
 **Old code** opens read-only, with **BEFORE** in its tab name.
 

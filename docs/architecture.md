@@ -28,6 +28,7 @@ flowchart LR
 | `core/src/format.ts` | The tour format. Types, the JSON Schema and the checks all come from here |
 | `core/src/anchor.ts` | Finds the code a step points at |
 | `core/src/frame.ts` | Decides what to dim and when to scroll while a light moves over a block |
+| `core/src/flow.ts` | Works out the path of calls to a step, and finds where a flow jumps |
 | `core/src/git.ts` | Reads old versions and lists what changed |
 | `core/src/validate.ts` | Checks a tour against the real code |
 | `core/src/stamp.ts` | Records what the code behind each step looked like, to notice later changes |
@@ -63,6 +64,10 @@ flowchart LR
 **In VS Code, explanations are comment threads.** They are the only supported element that sits in the code, scrolls with it and holds Markdown and buttons.
 
 **In a frame, explanations go beside the code.** Each comment thread pushes the lines below it down, so a method explained in many threads falls apart, and the code jumps whenever one closes. A step with a `frame` shows the whole block untouched, moves only a light, and puts all text on a page beside it. It scrolls only when the lit lines would be out of sight. The rules for that are in `core`, so that other editors feel the same.
+
+**A step names the step that called it.** `via` could have quoted the call, but the step that lights the call already does. The path to a step is worked out from the tour alone, never from what the reader did before, so any jump shows the right one. Steps that stay in a frame inherit it.
+
+**Smoothness is checked, not hoped for.** A chapter marked `flow` promises that the reader never has to look for where a call went. The validator holds it to that, also for readers who hide the optional steps. Other chapters may jump, since a principle or a risk does not follow calls.
 
 **The validator counts parts, not frames, as explained.** Otherwise a frame around a long method would hide a change that no part mentions. It also warns about lines of the frame that no part covers.
 
