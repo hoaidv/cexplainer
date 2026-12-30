@@ -51,9 +51,10 @@ Version 0.6.0, for VS Code.
 | **Several tours** | A list with your progress. Each tour continues where you stopped |
 | **Showing code** | Files, up to 3 panes in columns or rows, diffs, old versions from Git, highlighted lines, blocks, symbols or text |
 | **Going deep** | A whole method stands still while each part lights up, with its explanation beside it |
+| **Following a flow** | Each call is shown before it is entered. A path leads back to every caller, and links lead to each outcome |
 | **Visuals** | Maps, sequences, flows, states and data. One visual can show the system before and after. Parts link to their code |
-| **Explaining** | A skill that suggests 8 views and 11 concerns, has 9 structures, and asks before writing |
-| **Checking** | A validator that finds places that do not exist and changes that are not mentioned. Tours are marked when the code has moved on |
+| **Explaining** | A skill that suggests 8 views and 11 concerns, has 10 structures, and asks before writing |
+| **Checking** | A validator that finds places that do not exist, changes that are not mentioned, and flows that jump. Tours are marked when the code has moved on |
 | **Agents** | Claude Code and Codex |
 
 See the [user guide](guide.md) for how to use it and the [architecture](architecture.md) for how it is built.

@@ -12,6 +12,8 @@ interface Playing {
   /** How far the reader is inside the step's frame, from 1. 0 is before its first part. */
   part: number;
   essentials: boolean;
+  /** Where the reader was each time they left the order of the steps, latest last. */
+  trail: { step: string; part: number }[];
   stage: Stage;
 }
 
@@ -35,7 +37,7 @@ export class Player implements vscode.Disposable {
   get state(): BookState | undefined {
     if (!this.playing) return undefined;
     const { tour, current, essentials } = this.playing;
-    return { tour, current, essentials, steps: this.steps(), ...this.ends() };
+    return { tour, current, essentials, steps: this.steps(), back: this.backTitle(), ...this.ends() };
   }
 
   /** Starts a tour where the reader left it, or from the top once they have finished it. */
@@ -48,8 +50,13 @@ export class Player implements vscode.Disposable {
     const { step, finished, essentials = false } = this.bookmarks.get(uri) ?? {};
     const steps = tour.chapters.flatMap((c) => c.steps);
     const current = (!finished && steps.find((s) => s.id === step)) || steps[0]!;
-    const stage = new Stage((part, inCode) => this.light(part, inCode));
-    this.playing = { uri, root, tour, current, part: 0, essentials, stage };
+    const stage = new Stage({
+      onPart: (part, inCode) => void this.light(part, inCode),
+      onStep: (id) => void this.leaveFor(id),
+      onBack: () => void this.back(),
+      onShow: () => void this.show(),
+    });
+    this.playing = { uri, root, tour, current, part: 0, essentials, trail: [], stage };
     await this.show();
   }
 
@@ -68,6 +75,7 @@ export class Player implements vscode.Disposable {
     const same = steps.find((s) => s.id === playing.current.id);
     playing.current = same ?? steps[0]!;
     playing.part = same ? Math.min(playing.part, partsOf(same).length) : 0;
+    playing.trail = playing.trail.filter((t) => steps.some((s) => s.id === t.step));
     await this.show();
   }
 
@@ -82,11 +90,41 @@ export class Player implements vscode.Disposable {
   }
 
   async goTo(id: string, part = 0): Promise<void> {
-    const step = this.steps().find((s) => s.id === id);
-    if (!this.playing || !step) return;
-    this.playing.current = step;
-    this.playing.part = part;
+    const { playing } = this;
+    // A link may lead to a step that "Just the essentials" hides.
+    const step = playing?.tour.chapters.flatMap((c) => c.steps).find((s) => s.id === id);
+    if (!playing || !step) return;
+    playing.current = step;
+    playing.part = part;
+    // Once there again, by whatever way, there is nothing to go back to.
+    const at = playing.trail.findIndex((t) => t.step === id);
+    if (at !== -1) playing.trail.length = at;
     await this.show();
+  }
+
+  /** Picks a step from the Book, which starts afresh from there. */
+  async pick(id: string): Promise<void> {
+    if (this.playing) this.playing.trail = [];
+    await this.goTo(id);
+  }
+
+  /** Follows a link or the path, and remembers the way back. */
+  private async leaveFor(id: string): Promise<void> {
+    const { playing } = this;
+    if (!playing || playing.current.id === id) return;
+    playing.trail.push({ step: playing.current.id, part: playing.part });
+    await this.goTo(id);
+  }
+
+  /** Returns to where the reader last followed a link or the path. */
+  async back(): Promise<void> {
+    const from = this.playing?.trail.at(-1);
+    if (from) await this.goTo(from.step, from.part);
+  }
+
+  private backTitle(): string | undefined {
+    const id = this.playing?.trail.at(-1)?.step;
+    return this.playing?.tour.chapters.flatMap((c) => c.steps).find((s) => s.id === id)?.title;
   }
 
   /** Lights another part of the current step. */
@@ -101,7 +139,7 @@ export class Player implements vscode.Disposable {
     const steps = this.steps();
     const { hasPrevious, hasNext } = this.ends();
     const position = `${steps.indexOf(current) + 1}/${steps.length}`;
-    return { root, tour, step: current, part, position, first: !hasPrevious, last: !hasNext, changed };
+    return { root, tour, step: current, part, position, first: !hasPrevious, last: !hasNext, changed, back: this.backTitle() };
   }
 
   /** How many parts the current step has to walk through. */

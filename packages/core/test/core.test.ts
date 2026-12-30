@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { carryLine, changedFiles, checkStaleness, dimmed, drawVisual, locate, parseDiff, parseTour, partAt, readAt, scrollFor, validateTour, withStamps } from "../src/index.js";
+import { carryLine, changedFiles, checkStaleness, dimmed, drawVisual, locate, parseDiff, parseTour, partAt, pathOf, readAt, scrollFor, validateTour, withStamps } from "../src/index.js";
 
 const lines = (source: string, query: Parameters<typeof locate>[1]) => {
   const found = locate(source, query);
@@ -94,7 +94,7 @@ test("finds where removed code used to be", () => {
   assert.equal(carryLine("gone", "", 0), 0);
 });
 
-const step = (extra: object = {}) => ({ id: "s1", title: "T", body: "B", ...extra });
+const step = <T extends object>(extra = {} as T) => ({ id: "s1", title: "T", body: "B", ...extra });
 const tour = (steps: object[], extra: object = {}) =>
   JSON.stringify({ version: 1, title: "Tour", chapters: [{ title: "C", steps }], ...extra });
 
@@ -394,6 +394,83 @@ test("does not take a frame for an explanation of what its parts leave out", asy
   assert.equal(await check([]), 0);
   assert.equal(await check([{ file: "pay.ts", text: "function log", note: "n" }]), 1);
   assert.equal(await check([{ file: "pay.ts", text: "return retry(post);", note: "n" }]), 0);
+});
+
+/** checkout calls pay, which calls send. */
+const FLOW = {
+  "checkout.ts": "function checkout() {\n  check();\n  const r = pay(1);\n  log(r);\n}\n",
+  "flow.ts": "function pay(x) {\n  if (!x) return 0;\n  return send(x);\n}\n\nfunction send(x) {\n  if (!x) return 0;\n  post(x);\n}\n",
+};
+const inside = (file: string, symbol: string, text?: string) => ({ frame: { file, symbol }, focus: text ? [{ file, text }] : [] });
+const call = step({ id: "call", ...inside("checkout.ts", "checkout", "const r = pay(1);") });
+const enter = step({ id: "enter", via: "call", ...inside("flow.ts", "pay") });
+const sendCall = step({ id: "sendCall", ...inside("flow.ts", "pay", "return send(x);") });
+const sending = step({ id: "sending", via: "sendCall", ...inside("flow.ts", "send", "post(x);") });
+const back = step({ id: "back", ...inside("checkout.ts", "checkout", "log(r);") });
+const flowing = (steps: object[]) => JSON.stringify({ version: 1, title: "Tour", chapters: [{ title: "C", flow: true, steps }] });
+
+test("knows the path to a step, however the reader got there", () => {
+  const { tour: t } = parseTour(flowing([call, enter, sendCall, sending, back]));
+  const path = (id: string) => pathOf(t!, t!.chapters[0]!.steps.find((s) => s.id === id)!).map((c) => [c.label, c.step].join(":"));
+  assert.deepEqual(path("call"), ["checkout:"]);
+  assert.deepEqual(path("sendCall"), ["checkout:call", "pay:"]);
+  assert.deepEqual(path("sending"), ["checkout:call", "pay:sendCall", "send:"]);
+  assert.deepEqual(path("back"), ["checkout:"]);
+  const named = parseTour(flowing([{ ...call, frame: { ...call.frame, name: "POST /pay" } }])).tour!;
+  assert.equal(pathOf(named, named.chapters[0]!.steps[0]!)[0]!.label, "POST /pay");
+});
+
+test("finds where a flow jumps", async () => {
+  for (const [file, code] of Object.entries(FLOW)) put(file, code);
+  const check = async (...steps: object[]) => {
+    const { errors, warnings } = await validateTour(root, flowing(steps));
+    return [...errors, ...warnings];
+  };
+  assert.deepEqual(await check(call, enter, sendCall, sending, back), []);
+  // Returning may skip levels, and a page of text does not break the thread.
+  assert.deepEqual(await check(call, enter, sendCall, sending, step({ id: "text" }), back), []);
+  const { via: _, ...jump } = enter as typeof enter & { via: string };
+  assert.match((await check(call, jump)).join(), /enter: jumps from checkout to pay\. Light the call/);
+  assert.match((await check(call, enter, sendCall, back, sending)).join(), /sending: enters from sendCall, but the step before, back, is somewhere else/);
+  assert.match((await check(call, step({ id: "x", focus: [{ file: "flow.ts", symbol: "pay" }] }))).join(), /x: in a flow, a step with code needs a frame/);
+  // Hidden when the reader asks for the essentials.
+  assert.match((await check(back, { ...call, optional: true }, enter)).join(), /via names call, which is optional/);
+  assert.deepEqual(await check(call, enter, { ...sendCall, optional: true }, { ...sending, optional: true }, back), []);
+  assert.match((await check({ ...call, focus: [{ file: "checkout.ts", text: "check();" }] }, enter)).join(), /does not mention pay/);
+  // Only chapters that say so are flows.
+  assert.deepEqual((await validateTour(root, tour([call, jump]))).errors, []);
+});
+
+test("rejects via and links that lead nowhere", () => {
+  const errors = (...steps: object[]) => parseTour(tour(steps)).errors?.join("\n") ?? "";
+  assert.equal(errors(call, enter), "");
+  assert.match(errors(enter, call), /"call" is not an earlier step/);
+  assert.match(errors({ ...enter, via: "enter" }), /not an earlier step/);
+  assert.match(errors({ ...call, focus: [] }, enter), /must have a frame, and the call in its focus/);
+  assert.match(errors(call, step({ via: "call" })), /needs a frame to lead into/);
+  const linked = (link: object, extra: object = {}) => errors(call, step({ links: [{ label: "L", ...link }], ...extra }));
+  assert.equal(linked({ step: "call" }), "");
+  assert.match(linked({}), /either step or code/);
+  assert.match(linked({ step: "s1" }), /no other step/);
+  assert.match(linked({ step: "nope" }), /no other step/);
+  assert.match(linked({ code: { file: "a", text: "x", side: "before" } }), /versions\.before/);
+  assert.match(linked({ step: "call" }, { focus: [{ file: "a", text: "x" }] }), /need a frame/);
+});
+
+test("checks the code behind links, first inside the frame", async () => {
+  for (const [file, code] of Object.entries(FLOW)) put(file, code);
+  const source = (code: object, note?: string) => tour([{ ...sendCall, links: [{ label: "L", note, code }] }]);
+  const check = async (code: object) => (await validateTour(root, source(code))).errors.join();
+  // Twice in the file, once in the frame.
+  assert.equal(await check({ file: "flow.ts", text: "if (!x) return 0;" }), "");
+  assert.equal(await check({ file: "flow.ts", text: "post(x);" }), "");
+  assert.match(await check({ file: "flow.ts", text: "nope" }), /sendCall: link 1: Could not find "nope"/);
+
+  const explained = source({ file: "flow.ts", text: "post(x);" }, "Sends it");
+  const { tour: checked, stamps } = await validateTour(root, explained);
+  put("flow.ts", FLOW["flow.ts"].replace("post(x)", "x && post(x)"));
+  assert.deepEqual((await checkStaleness(root, parseTour(withStamps(explained, checked!, stamps)).tour!)).changed, ["sendCall"]);
+  for (const file of Object.keys(FLOW)) rmSync(join(root, file));
 });
 
 test("names files with changes newer than the tour", async () => {

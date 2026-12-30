@@ -18,7 +18,7 @@ export const partsOf = (step: Step): Step["focus"] => (step.frame ? step.focus.f
 /** What to dim while some lines are lit: strongly outside the frame, lightly inside it. */
 export function dimmed(lineCount: number, frame: Span, lit: Span[]): { outside: Span[]; inside: Span[] } {
   return {
-    outside: without({ startLine: 0, endLine: lineCount - 1 }, [frame]),
+    outside: without({ startLine: 0, endLine: lineCount - 1 }, [frame, ...lit]),
     inside: without(frame, lit),
   };
 }
