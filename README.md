@@ -68,8 +68,6 @@ When the tour is written, choose **Start Tour** in VS Code. Move with `Ctrl+Alt+
 
 Something missing or unclear? Tell your agent. It changes the tour, and the tour updates while you read.
 
-**Want to see one first?** Install the plugin, clone this repository, open it in VS Code and run **cexplainer: Start Tour…**. The tour explains how cexplainer learned to draw.
-
 ## Learn more
 
 - [User guide](docs/guide.md): setup, asking for tours, playing them, and fixing problems
