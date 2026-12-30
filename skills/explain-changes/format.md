@@ -40,7 +40,7 @@
 
 **versions.** `before` is a full hash (`git rev-parse HEAD` for uncommitted work, `git merge-base main HEAD` for a branch). Leave `versions` out when you explain existing code and no change. `after` is the files on disk unless you give a commit.
 
-**focus.** Up to 6 places; the body appears at the first one. Never use line numbers. Name a place by:
+**focus.** Up to 6 places, or 20 in a `frame`; the body appears at the first one. Never use line numbers. Name a place by:
 
 | Fields | Selects |
 |---|---|
@@ -53,8 +53,29 @@
 - `side` is `"after"` (default) or `"before"`.
 - If something matches more than once, quote more code, add `symbol`, or set `occurrence` (from 1).
 - `symbol` goes by the shape of the code and can miss unusual declarations. Use `text` then.
-- Prefer a few lines over a whole function.
+- Prefer a few lines over a whole function. To show where they sit, add a `frame`.
 - Leave `focus` out for a full-page text step.
+
+**frame.** Optional. The whole block a step happens in, usually a method. The code stands still, the rest is dimmed, and the text opens beside it instead of between its lines. Name it like a place in `focus`, by `symbol` or `text` and `to`:
+
+```json
+{
+  "id": "charge-deep",
+  "title": "charge tries three times, with one key",
+  "body": "Every try sends the same key, so the gateway can tell a repeat from a new payment.",
+  "frame": { "file": "src/pay.ts", "symbol": "charge" },
+  "focus": [
+    { "file": "src/pay.ts", "text": "const key = order.id", "note": "Made once, **outside** the loop. Inside, each try would be a new payment." },
+    { "file": "src/pay.ts", "text": "for (let i = 0; i < 3; i++) {", "to": "await wait(i)", "note": "Only a timeout leads to another try. A declined card leaves at once." }
+  ]
+}
+```
+
+- Every place in `focus` must be inside the frame, and is looked up only there, so quotes need to be unique only within it.
+- **With notes**, the places are numbered parts, up to 20. The step opens on the whole frame with the body, then Next lights one part after another. Give every place a note, or none.
+- **Without notes**, all places are lit at once, up to 20. Without `focus`, the whole frame is lit.
+- When steps in a row stay in one method, give them the same frame. Then only the light moves.
+- Not with a diff. A `visual` goes under the text.
 
 **layout.** Optional.
 

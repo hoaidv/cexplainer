@@ -173,6 +173,16 @@
           "highContrast": "contrastActiveBorder",
           "highContrastLight": "contrastActiveBorder"
         }
+      },
+      {
+        "id": "cexplainer.frameBorder",
+        "description": "Marker beside the rest of the block a tour step happens in",
+        "defaults": {
+          "dark": "#4da3ff40",
+          "light": "#0a66c240",
+          "highContrast": "contrastBorder",
+          "highContrastLight": "contrastBorder"
+        }
       }
     ],
     "jsonValidation": [

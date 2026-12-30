@@ -36,6 +36,7 @@ Say what you want in your own words, or type `/explain-changes` in Claude Code.
 - *"Walk one request through all the layers."*
 - *"Why did this fail, and what fixes it?"*
 - *"Explain the architecture of this service with C4."*
+- *"Go deep into `charge`, part by part."*
 
 The agent studies the code, then tells you what it sees, suggests what is worth explaining and asks up to three questions. Pick what matters to you, or say **go** to accept its suggestions. A good answer is short: *"2 and 4. I have to approve it. I know the code roughly. Start with the business flow."*
 
@@ -51,6 +52,7 @@ It suggests two kinds of things. **Views** help you understand how the code work
 | **Overview flow** | The path through the code: entry point, classes, branches, calls |
 | **Principle flow** | The idea that makes it work: each essential step, where it lives, how it is built, and what would break without it |
 | **Low-level architecture** | How one part is built inside |
+| **Go deep** | One whole method, with every part explained beside it |
 | **Data and states** | What is stored, and which status may follow which |
 
 **Concerns** help you judge it: failure, side effects, old data, contracts, concurrency, security, cost, operation, tests, choices, and what an agent did beyond your request.
@@ -79,6 +81,8 @@ When a tour is written, VS Code offers to start it. You can also pick one in the
 | Skip the background | **Just the essentials** in the Book |
 | Come back after looking around | **cexplainer: Show Current Step Again** |
 | Finish | **cexplainer: End Tour**. This closes the tabs the tour opened and leaves yours |
+
+**Some steps go deep into one method.** The method stays where it is, the rest is dimmed, and the explanation opens beside it, in numbered parts. Next and Previous move from part to part. You can also select a part, or put the cursor in the code to find the part that explains it. Drag the border between the two if you need more room.
 
 **Old code** opens read-only, with **BEFORE** in its tab name.
 
@@ -128,7 +132,7 @@ Tours are files in `.cexplainer/`. Commit them to share them, or add the folder 
 
 ## Limits
 
-- Explanations open between lines, because VS Code does not let plugins float a box over code.
+- Explanations open between lines, or beside the code when a step goes deep, because VS Code does not let plugins float a box over code.
 - "Go to Definition" does not work in **BEFORE** files.
 - In a diff, explanations of old code appear beside the matching new code.
 - To keep the Comments panel from opening at each step, the plugin changes the default of `comments.openView` to `never`. Set it yourself if another extension needs it.

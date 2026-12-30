@@ -27,6 +27,7 @@ flowchart LR
 | `skills/explain-changes` | Teaches the agent the method (`SKILL.md`), the choices (`aspects.md`) and the format (`format.md`) |
 | `core/src/format.ts` | The tour format. Types, the JSON Schema and the checks all come from here |
 | `core/src/anchor.ts` | Finds the code a step points at |
+| `core/src/frame.ts` | Decides what to dim and when to scroll while a light moves over a block |
 | `core/src/git.ts` | Reads old versions and lists what changed |
 | `core/src/validate.ts` | Checks a tour against the real code |
 | `core/src/stamp.ts` | Records what the code behind each step looked like, to notice later changes |
@@ -60,6 +61,10 @@ flowchart LR
 **Visuals are drawn without a browser.** The result is SVG text that any editor can show.
 
 **In VS Code, explanations are comment threads.** They are the only supported element that sits in the code, scrolls with it and holds Markdown and buttons.
+
+**In a frame, explanations go beside the code.** Each comment thread pushes the lines below it down, so a method explained in many threads falls apart, and the code jumps whenever one closes. A step with a `frame` shows the whole block untouched, moves only a light, and puts all text on a page beside it. It scrolls only when the lit lines would be out of sight. The rules for that are in `core`, so that other editors feel the same.
+
+**The validator counts parts, not frames, as explained.** Otherwise a frame around a long method would hide a change that no part mentions. It also warns about lines of the frame that no part covers.
 
 **In a diff, explanations go on the new side.** VS Code hides the old side when space is short, and anything on it.
 

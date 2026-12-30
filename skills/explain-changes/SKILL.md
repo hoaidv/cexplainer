@@ -80,6 +80,7 @@ Each step:
 - Uses one concrete case, with real values where you can: "order 42, 30 €, the gateway times out", not "an error occurs".
 - Has a title that tells the story on its own: "One timeout used to lose the payment", not "pay.ts changes".
 - Stays under about 100 words. It sits between lines of code.
+- Has a `frame` when the reader must see the method around the lines, and the same frame as the step before while the story stays in that method. The code then stands still. To explain a whole method, use the structure *Go deep*, with notes under about 40 words.
 - Explains a term the first time it appears.
 - Is `"optional": true` if it is background this reader may already have. The rest must still make sense without it.
 
@@ -118,7 +119,7 @@ That proves that places exist, not that the explanation is right or good. So the
 
 ## 6. Hand over
 
-Tell the reader the tour's name, that they can play it with "cexplainer: Start Tour", which of their questions it answers, and anything you could not answer. Offer to go deeper on any step. If they come back with a question, it shows where the gap was: change that step instead of adding one at the end.
+Tell the reader the tour's name, that they can play it with "cexplainer: Start Tour", which of their questions it answers, and anything you could not answer. Offer to go deeper on any step: name the one or two methods where that would pay off. If they come back with a question, it shows where the gap was: change that step instead of adding one at the end.
 
 **When the code has moved on**, the plugin marks the tour, and the reader may ask you to update it. Run the script first. Errors name places that are gone and changes that are missing. Warnings name steps whose code has changed: read that code, and correct the text if it is no longer true. The next run accepts the code as it is, so read before you run it again.
 
