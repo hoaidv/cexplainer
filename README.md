@@ -59,12 +59,17 @@ When the tour is written, choose **Start Tour** in VS Code. Move with `Ctrl+Alt+
 
 ## What to ask for
 
-- *"I need to approve this branch. What should worry me?"*
-- *"Show me the business flow of a refund."*
-- *"Walk one request through all the layers."*
-- *"Show me the principle flow of the license: how does the device get the key?"*
-- *"Why did this fail, and what fixes it?"*
-- *"Explain the architecture of this service with C4."*
+| You want to | Ask |
+|---|---|
+| Approve a change | *"I need to approve this branch. What should worry me?"* |
+| Follow the calls through the code | *"Go through the payment flow, high-level, from the entry point to the answer."* |
+| Understand one method fully | *"Go deep into `charge`, part by part."* |
+| Understand the idea behind it | *"Show me the principle flow of the license: how does the device get the key?"* |
+| See what happens to a customer | *"Show me the business flow of a refund."* |
+| See the parts | *"Explain the architecture of this service with C4."* |
+| Understand a bug | *"Why did this fail, and what fixes it?"* |
+
+Say also why you want to know, and how well you know the code. [How to ask](docs/guide.md#how-to-ask) has more, with a question for each concern.
 
 Something missing or unclear? Tell your agent. It changes the tour, and the tour updates while you read.
 

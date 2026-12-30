@@ -36,9 +36,13 @@ Move with `Ctrl+Alt+.` and `Ctrl+Alt+,`, or pick any step in the **Book** in the
 ## What to ask for
 
 - *"I need to approve this branch. What should worry me?"*
+- *"Go through the payment flow, high-level, from the entry point to the answer."*
+- *"Go deep into `charge`, part by part."*
 - *"Show me the business flow of a refund."*
 - *"Why did this fail, and what fixes it?"*
 - *"Explain the architecture of this service with C4."*
+
+[How to ask](https://github.com/hoaidv/cexplainer/blob/main/docs/guide.md#how-to-ask) has more examples, for every view and concern.
 
 ## Good to know
 

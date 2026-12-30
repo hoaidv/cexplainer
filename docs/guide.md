@@ -28,37 +28,67 @@ Commit that folder if teammates or cloud sessions should have it too. After you 
 
 ## Ask for a tour
 
-Say what you want in your own words, or type `/explain-changes` in Claude Code.
-
-- *"Explain these changes as a tour."*
-- *"I need to approve this branch. What should worry me?"*
-- *"Show me the business flow of a refund."*
-- *"Walk one request through all the layers."*
-- *"Go through the payment flow, high-level, from the entry point to the answer."*
-- *"Why did this fail, and what fixes it?"*
-- *"Explain the architecture of this service with C4."*
-- *"Go deep into `charge`, part by part."*
+Say what you want in your own words, or type `/explain-changes` in Claude Code. Not sure what to ask? Say *"Explain these changes as a tour."*
 
 The agent studies the code, then tells you what it sees, suggests what is worth explaining and asks up to three questions. Pick what matters to you, or say **go** to accept its suggestions. A good answer is short: *"2 and 4. I have to approve it. I know the code roughly. Start with the business flow."*
 
-### Views and concerns
+### How to ask
 
-It suggests two kinds of things. **Views** help you understand how the code works:
+A good request says **what** to explain, **why** you want to know, and **how well you know it**:
 
-| View | What you see |
+> *"Explain the refund code as a tour. I'm taking it over next week. I know the backend, but not payments."*
+
+- **Name the method, or where a flow starts and ends.** Otherwise the agent has to guess.
+- **Pick one main view and one or two concerns.** A tour of everything is long and answers little.
+- **Ask again while you read:** *"Step 4 is unclear. Go deeper there."* The tour updates in place.
+
+### Go flow and Go deep
+
+These two walk through the code itself. A flow follows the calls from method to method. Going deep stays in one method and explains all of it.
+
+| You want to | Ask |
 |---|---|
-| **High-level architecture** | The parts, who owns what, and who depends on whom |
-| **Integration** | What crosses the boundary to another system, and who trusts whom |
-| **Business flow** | What happens to a customer or an order, in business words |
-| **Overview flow** | The path through the code: entry point, classes, branches, calls |
-| **Principle flow** | The idea that makes it work: each essential step, where it lives, how it is built, and what would break without it |
-| **Low-level architecture** | How one part is built inside |
-| **Go deep** | One whole method, with every part explained beside it |
-| **Data and states** | What is stored, and which status may follow which |
+| Follow the calls, main stops only | *"Go through the payment flow, **high-level**, from the entry point to the answer."* |
+| Follow the calls, with every decision on the way | *"Go through the payment flow, **detailed**, including what happens when the gateway fails."* |
+| Understand one method fully | *"**Go deep** into `PaymentFlow.pay`, part by part."* |
+| Do both | *"Go through the payment flow, high-level, then go deep into the method that charges the card."* |
 
-**Concerns** help you judge it: failure, side effects, old data, contracts, concurrency, security, cost, operation, tests, choices, and what an agent did beyond your request.
+New to the code? Start with a high-level flow. Go deep where you will change something, or where you do not trust it.
 
-The agent offers only what fits your code, each as a question about it, and names the other views it could show. You can ask for any of them by name: *"Show me the principle flow of the license, after a short overview."* If you choose several views, the tour goes from wide to deep.
+### Views: how does it work?
+
+| View | What you see | Ask |
+|---|---|---|
+| **High-level architecture** | The parts, who owns what, and who depends on whom | *"Explain the architecture of this service with C4."* |
+| **Integration** | What crosses the boundary to another system, and who trusts whom | *"What do we exchange with the payment gateway?"* |
+| **Business flow** | What happens to a customer or an order, in business words | *"Show me the business flow of a refund."* |
+| **Overview flow** | The path through the code, as a Go flow | *"Walk one request through all the layers."* |
+| **Principle flow** | The idea that makes it work: each essential step, where it lives, how it is built, and what would break without it | *"Show me the principle flow of the offline sync."* |
+| **Low-level architecture** | How one part is built inside | *"How is the retry queue built, and where would I extend it?"* |
+| **Go deep** | One whole method, with every part explained beside it | *"Go deep into `charge`."* |
+| **Data and states** | What is stored, and which status may follow which | *"Which states can an order be in, and who changes them?"* |
+
+If you choose several, the tour goes from wide to deep.
+
+### Concerns: what could go wrong?
+
+| Concern | Ask |
+|---|---|
+| **Failure** | *"What happens when the gateway times out?"* |
+| **Side effects** | *"Can this charge a customer twice?"* |
+| **Old data** | *"What happens to users who signed up before this?"* |
+| **Contract** | *"Who else calls this, and will they notice?"* |
+| **Concurrency** | *"What if two people save at the same time?"* |
+| **Security and privacy** | *"Who can reach this, and with what input?"* |
+| **Performance and cost** | *"What happens with 100 times the orders?"* |
+| **Operation** | *"How will we see it fail, and how do we undo it?"* |
+| **Proof** | *"What do the tests really check, and what is not tested?"* |
+| **Choice** | *"Why this way? What was given up?"* |
+| **Agent's work** | *"What did the agent do that I did not ask for?"* |
+
+To approve a change, ask *"I need to approve this branch. What should worry me?"* The agent then puts the concerns first. For a bug, ask *"Why did this fail, and what fixes it?"*
+
+The agent offers only what fits your code, each as a question about it, and names the other views it could show.
 
 ### Tell it what you always care about
 
